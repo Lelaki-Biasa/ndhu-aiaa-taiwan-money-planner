@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Taiwan AI Money Planner — For Foreigners & International Students</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">NT$</div>
+        <div>
+          <h1>Taiwan AI Money Planner</h1>
+          <p class="subtitle">Smart budgeting for international students &amp; expats in Taiwan</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="aiModeBadge" class="mode-badge mode-local">
+          <span class="dot"></span>
+          <span id="aiModeText">Smart Local AI</span>
+        </span>
+        <button id="openApiModalBtn" class="btn btn-secondary btn-sm" type="button">
+          Connect Gemini API (Optional)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-grid">
+    <!-- Left Column: Inputs -->
+    <section class="card input-panel" aria-label="Budget Inputs">
+      <div class="card-header">
+        <h2>1. Your Taiwan Profile</h2>
+        <span class="pill">Live Demo Ready</span>
+      </div>
+
+      <div class="presets-bar">
+        <span class="presets-label">Quick Presets:</span>
+        <button type="button" class="btn-chip" data-preset="ndhu">NDHU Student (Hualien)</button>
+        <button type="button" class="btn-chip" data-preset="taipei">Taipei Worker</button>
+        <button type="button" class="btn-chip" data-preset="taichung">Taichung Grad Student</button>
+      </div>
+
+      <form id="plannerForm" class="form-stack">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="city">City in Taiwan</label>
+            <select id="city" name="city">
+              <option value="Hualien">Hualien (花蓮)</option>
+              <option value="Taipei">Taipei (台北)</option>
+              <option value="New Taipei">New Taipei (新北)</option>
+              <option value="Taichung">Taichung (台中)</option>
+              <option value="Tainan">Tainan (台南)</option>
+              <option value="Kaohsiung">Kaohsiung (高雄)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="status">Status</label>
+            <select id="status" name="status">
+              <option value="student">International Student</option>
+              <option value="worker">Working Professional</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="income">Monthly Income / Allowance (TWD)</label>
+            <input type="number" id="income" name="income" min="0" step="500" value="18000" required />
+          </div>
+
+          <div class="form-group">
+            <label for="homeCurrency">Home Currency</label>
+            <select id="homeCurrency" name="homeCurrency">
+              <option value="USD">USD ($)</option>
+              <option value="IDR">IDR (Rp)</option>
+              <option value="VND">VND (₫)</option>
+              <option value="PHP">PHP (₱)</option>
+              <option value="MYR">MYR (RM)</option>
+              <option value="THB">THB (฿)</option>
+              <option value="JPY">JPY (¥)</option>
+              <option value="KRW">KRW (₩)</option>
+              <option value="EUR">EUR (€)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="section-divider fixed-costs-header">
+          <span>Fixed Monthly Costs (TWD)</span>
+          <button type="button" id="addFixedCostBtn" class="btn-chip">+ Add Item</button>
+        </div>
+
+        <div id="fixedCostsList" class="fixed-costs-list"></div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="savingsGoal">Monthly Savings / Remittance Goal</label>
+            <input type="number" id="savingsGoal" name="savingsGoal" min="0" step="any" value="3000" />
+          </div>
+          <div class="form-group">
+            <label for="savingsCurrency">Goal Currency</label>
+            <select id="savingsCurrency" name="savingsCurrency">
+              <option value="TWD" selected>TWD (NT$)</option>
+              <option value="USD">USD ($)</option>
+              <option value="IDR">IDR (Rp)</option>
+              <option value="VND">VND (₫)</option>
+              <option value="PHP">PHP (₱)</option>
+              <option value="MYR">MYR (RM)</option>
+              <option value="THB">THB (฿)</option>
+              <option value="JPY">JPY (¥)</option>
+              <option value="KRW">KRW (₩)</option>
+              <option value="EUR">EUR (€)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="section-divider">AI Natural-Language Expense Logger</div>
+
+        <div class="form-group">
+          <label for="expenseText">
+            Type recent or typical expenses in plain English
+          </label>
+          <textarea
+            id="expenseText"
+            name="expenseText"
+            rows="3"
+            placeholder="Type expenses separated by commas..."
+          ></textarea>
+          <small class="hint">
+            Tip: Separate items with commas or new lines. AI auto-detects Taiwan stores &amp; categories.
+          </small>
+        </div>
+
+        <button type="submit" id="analyzeBtn" class="btn btn-primary btn-full">
+          Generate AI Money Plan
+        </button>
+      </form>
+    </section>
+
+    <!-- Right Column: AI Output Dashboard -->
+    <section class="dashboard-stack" aria-label="AI Analysis Dashboard">
+      <!-- KPI Cards -->
+      <div class="kpi-grid">
+        <article class="card kpi-card kpi-highlight">
+          <span class="kpi-label">Safe Daily Spend (Food &amp; Fun)</span>
+          <strong id="kpiDailySpend" class="kpi-value">NT$ 0</strong>
+          <span id="kpiDailyHome" class="kpi-sub">≈ $0.00 / day</span>
+        </article>
+
+        <article class="card kpi-card">
+          <span class="kpi-label">Monthly Balance After Fixed + Goal</span>
+          <strong id="kpiFlexBudget" class="kpi-value">NT$ 0</strong>
+          <span id="kpiFlexSub" class="kpi-sub">Remaining for variable costs</span>
+        </article>
+
+        <article class="card kpi-card">
+          <span class="kpi-label">Goal Feasibility</span>
+          <strong id="kpiGoalStatus" class="kpi-value">—</strong>
+          <span id="kpiGoalSub" class="kpi-sub">Savings + remittance target</span>
+        </article>
+
+        <article class="card kpi-card">
+          <span class="kpi-label">vs. City Benchmark</span>
+          <strong id="kpiCityCompare" class="kpi-value">—</strong>
+          <span id="kpiCitySub" class="kpi-sub">Compared to typical expat/student</span>
+        </article>
+      </div>
+
+      <!-- Chart + Breakdown -->
+      <div class="card">
+        <div class="card-header">
+          <h2>2. Monthly Budget Breakdown</h2>
+          <span id="totalIncomeBadge" class="pill pill-outline">Income: NT$ 0</span>
+        </div>
+
+        <div class="breakdown-layout">
+          <div class="chart-wrap">
+            <svg id="budgetChart" viewBox="0 0 220 220" class="donut-chart" role="img" aria-label="Monthly budget donut chart"></svg>
+            <div class="chart-center">
+              <span class="chart-center-label">Fixed + Logged</span>
+              <strong id="chartCenterValue" class="chart-center-val">0%</strong>
+            </div>
+          </div>
+
+          <div id="breakdownList" class="breakdown-list"></div>
+        </div>
+      </div>
+
+      <!-- Calendar Expense Tracker & Monthly Summary -->
+      <div class="card">
+        <div class="card-header">
+          <h2>3. Daily Expense Calendar &amp; Monthly Summary</h2>
+          <div class="calendar-nav">
+            <button type="button" id="prevMonthBtn" class="btn btn-secondary btn-sm" aria-label="Previous Month">&larr;</button>
+            <strong id="calendarMonthLabel" class="calendar-month-label">December 2026</strong>
+            <button type="button" id="nextMonthBtn" class="btn btn-secondary btn-sm" aria-label="Next Month">&rarr;</button>
+            <button type="button" id="printMonthPdfBtn" class="btn btn-primary btn-sm">Print / Save PDF</button>
+          </div>
+        </div>
+
+        <!-- Monthly Summary Strip -->
+        <div class="month-summary-grid">
+          <div class="month-stat">
+            <span class="kpi-label">Month Total Spent</span>
+            <strong id="monthTotalSpent" class="month-stat-val">NT$ 0</strong>
+            <span id="monthTotalHome" class="kpi-sub">≈ $0.00</span>
+          </div>
+          <div class="month-stat">
+            <span class="kpi-label">Remaining Flex Budget</span>
+            <strong id="monthRemainingFlex" class="month-stat-val">NT$ 0</strong>
+            <span id="monthBudgetStatus" class="kpi-sub">After fixed + goal + spent</span>
+          </div>
+          <div class="month-stat">
+            <span class="kpi-label">Top Category</span>
+            <strong id="monthTopCategory" class="month-stat-val">—</strong>
+            <span id="monthTopCategoryAmt" class="kpi-sub">NT$ 0</span>
+          </div>
+          <div class="month-stat">
+            <span class="kpi-label">Avg / Active Day</span>
+            <strong id="monthAvgDay" class="month-stat-val">NT$ 0</strong>
+            <span id="monthDaysLogged" class="kpi-sub">0 days logged</span>
+          </div>
+        </div>
+
+        <div class="calendar-layout">
+          <div>
+            <div class="calendar-weekdays">
+              <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+            </div>
+            <div id="calendarGrid" class="calendar-grid"></div>
+          </div>
+
+          <div class="day-detail-panel">
+            <div class="day-detail-header">
+              <strong id="selectedDateLabel">2026-12-14</strong>
+              <span id="selectedDayTotal" class="pill">NT$ 0</span>
+            </div>
+
+            <form id="dayMealsForm" class="day-meals-box">
+              <div class="meals-rows">
+                <div class="meal-row">
+                  <label for="mealBreakfastName">Breakfast</label>
+                  <input type="text" id="mealBreakfastName" placeholder="Taiwan Pancake, etc." />
+                  <input type="number" id="mealBreakfast" min="0" step="1" placeholder="NTD" />
+                </div>
+                <div class="meal-row">
+                  <label for="mealLunchName">Lunch</label>
+                  <input type="text" id="mealLunchName" placeholder="Bento, etc." />
+                  <input type="number" id="mealLunch" min="0" step="1" placeholder="NTD" />
+                </div>
+                <div class="meal-row">
+                  <label for="mealDinnerName">Dinner</label>
+                  <input type="text" id="mealDinnerName" placeholder="Noodles, etc." />
+                  <input type="number" id="mealDinner" min="0" step="1" placeholder="NTD" />
+                </div>
+              </div>
+              <button type="submit" class="btn btn-secondary btn-sm btn-full">Save Daily Meals</button>
+            </form>
+
+            <form id="dayExpenseForm" class="day-add-form">
+              <input
+                type="text"
+                id="dayExpenseName"
+                placeholder="Other (e.g. Laundry)"
+                required
+              />
+              <input
+                type="number"
+                id="dayExpenseAmount"
+                min="1"
+                step="1"
+                placeholder="NTD"
+                required
+              />
+              <button type="submit" class="btn btn-primary btn-sm">Add</button>
+            </form>
+
+            <div id="dayExpensesList" class="day-expenses-list"></div>
+          </div>
+        </div>
+
+        <div class="month-cat-section">
+          <div class="section-divider">Monthly Category Summary</div>
+          <div id="monthCategoryBars" class="month-cat-bars"></div>
+        </div>
+      </div>
+
+      <!-- Parsed Expenses -->
+      <div class="card">
+        <div class="card-header">
+          <h2>4. Quick-Log Preview (From Left Panel)</h2>
+          <span id="loggedTotalBadge" class="pill pill-outline">Logged: NT$ 0</span>
+        </div>
+        <div id="parsedExpensesContainer" class="table-wrap"></div>
+      </div>
+
+      <!-- AI Advisor & Taiwan Tips -->
+      <div class="card">
+        <div class="card-header">
+          <h2>5. AI Advisor &amp; Taiwan Money-Saving Tips</h2>
+          <span id="advisorSourceBadge" class="pill">Smart Local AI</span>
+        </div>
+        <div id="aiSummaryBox" class="ai-summary"></div>
+        <ul id="taiwanTipsList" class="tips-list"></ul>
+      </div>
+
+      <!-- Interactive Q&A -->
+      <div class="card">
+        <div class="card-header">
+          <h2>6. Ask Your Taiwan Money AI</h2>
+          <span class="pill pill-outline">Interactive Q&amp;A</span>
+        </div>
+        <div class="qa-suggestions">
+          <button type="button" class="btn-chip qa-chip" data-q="Can I afford a NT$3,000 weekend trip to Taipei?">
+            Can I afford a NT$3,000 weekend trip?
+          </button>
+          <button type="button" class="btn-chip qa-chip" data-q="How can I save NT$2,000 more each month?">
+            How can I save NT$2,000 more?
+          </button>
+          <button type="button" class="btn-chip qa-chip" data-q="Is my rent reasonable for my city?">
+            Is my rent reasonable?
+          </button>
+        </div>
+        <form id="qaForm" class="qa-form">
+          <input
+            type="text"
+            id="qaInput"
+            placeholder="Ask a question about your Taiwan budget..."
+            required
+          />
+          <button type="submit" class="btn btn-primary">Ask AI</button>
+        </form>
+        <div id="qaAnswer" class="qa-answer hidden"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer container">
+    <p>
+      Built for NDHU AIAA Final Project &bull; Live Demo Web App &bull;
+      Exchange rates are approximate estimates for planning purposes.
+    </p>
+  </footer>
+
+  <!-- Optional Gemini API Modal -->
+  <div id="apiModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="apiModalTitle">
+    <div class="modal-backdrop" id="closeModalBackdrop"></div>
+    <div class="modal-card">
+      <div class="card-header">
+        <h2 id="apiModalTitle">Connect Gemini API (Optional)</h2>
+        <button type="button" id="closeModalBtn" class="btn-icon" aria-label="Close">&times;</button>
+      </div>
+      <p class="modal-desc">
+        The app already works 100% offline with <strong>Smart Local AI</strong>.
+        If you want live generative AI advice during your demo, paste a Gemini API key below.
+        It is stored <strong>only in your browser's sessionStorage</strong> and never saved to code.
+      </p>
+      <div class="form-group">
+        <label for="geminiKeyInput">Gemini API Key</label>
+        <input type="password" id="geminiKeyInput" placeholder="AIza..." autocomplete="off" />
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="clearApiBtn" class="btn btn-secondary">Use Local AI Only</button>
+        <button type="button" id="saveApiBtn" class="btn btn-primary">Save &amp; Enable Gemini</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Print-Only Monthly PDF Report -->
+  <section id="printReport" class="print-report" aria-hidden="true"></section>
+
+  <script src="app.js"></script>
+</body>
+</html>
