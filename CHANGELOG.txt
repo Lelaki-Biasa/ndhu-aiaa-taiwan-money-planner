@@ -1,0 +1,88 @@
+================================================================================
+CHANGELOG & PENDING GIT TASK — for AI assistants (e.g. Gemini)
+Project: Taiwan AI Money Planner (NDHU AIAA Final Project)
+Date: 2026-12-21
+Status: code changes DONE and TESTED — only the git commit/push remains
+================================================================================
+
+1. WHAT CHANGED (all files in the project root)
+-----------------------------------------------
+app.js
+  - Expense parser rewritten:
+      * thousands separators kept ("rent 15,000" = 15000, "bento 120, 150" = 2 items)
+      * currency-first input ("NT$250 boba"), amount-first input ("1,500 rent")
+      * quantity support ("laundry 100 x2" = 200), colon labels ("dinner: 350")
+  - Category matching now uses whole-word tokens, so "team dinner" is no longer
+    classified as a cafe (old code matched the substring "tea") and
+    "business trip" is no longer Transport. Added keywords: eleven, gasoline,
+    eats, eating, lunchbox.
+  - Dashboard recomputes live while typing (400 ms debounce) for income, city,
+    status, currency, savings goal, expense text and fixed-cost fields.
+  - Unsaved meal input is preserved: Breakfast/Lunch/Dinner edits are kept in a
+    draft keyed by date, so adding/deleting an expense no longer wipes them.
+  - Quick-Log table has an "Add" button per row that saves the item into the
+    selected calendar day (duplicate adds blocked per date+label+amount).
+  - Gemini hardening: API key moved from the URL to the "x-goog-api-key"
+    header, 15 s timeout, in-flight request aborted when a new one starts,
+    stale responses ignored (request-id guards in advisor + Q&A).
+  - Q&A "save more" answer now uses the amount typed in the question
+    (previously always said NT$2,000).
+  - buildMonthlyPrintReport() moved from inside the DOMContentLoaded handler
+    to module scope (it is now a global, so window.print() flow is unchanged).
+  - Month navigation keeps the selected day-of-month (clamped to month length)
+    instead of jumping to the 1st.
+  - "Today" highlight is computed on each render (no stale date if the page
+    stays open past midnight).
+  - Modal: Escape closes, focus is trapped while open and restored on close.
+
+index.html
+  - Added meta description, theme-color, Open Graph / Twitter tags, favicon link.
+  - Added aria-labels to meal amount inputs, day expense inputs and the Q&A input.
+
+styles.css
+  - Added :focus-visible outlines, .sr-only helper, disabled .btn-chip style,
+    prefers-reduced-motion support.
+  - Print: @page margin 16 mm, rows/stats never split across pages,
+    section titles never orphaned.
+
+New files
+  - favicon.svg   : tab icon (inline SVG).
+  - README.md     : project overview, features, run/verify/deploy instructions.
+  - AI_HANDOFF.txt: now tracked content-wise (see section 3) — updated to match
+                    the new behaviour.
+  - Taiwan_AI_Money_Planner_Presentation.pptx : 11-slide English deck with
+                    app screenshots (built with python-pptx).
+
+2. VERIFICATION ALREADY PERFORMED
+---------------------------------
+- `node --check app.js`                         -> syntax OK
+- Node parser test (19 assertions)              -> ALL PASS
+  covers thousands separators, currency-first, amount-first, x2 quantity,
+  decimal rounding, colon labels, word-boundary categories, 7-Eleven, TPASS...
+- Browser smoke test on http://127.0.0.1:8765    -> 0 console errors
+  verified: live KPI recompute, parser rows, Quick-Log Add button,
+  meal draft survival, month navigation day retention, print report build
+  (3 sections / 8 rows), modal Escape + focus restore.
+- PPTX opened in PowerPoint and exported to PNG  -> all 11 slides checked,
+  two spacing overlaps found and fixed.
+
+3. PENDING TASK FOR THE ASSISTANT (git)
+---------------------------------------
+Nothing in the code needs changing. Just commit (and optionally push):
+
+    cd "C:\Users\ACER\Documents\NDHU - AIAA - Final"
+    git add app.js index.html styles.css AI_HANDOFF.txt README.md favicon.svg
+    git add Taiwan_AI_Money_Planner_Presentation.pptx
+    git commit -m "Harden expense parser, add live recompute, a11y and docs"
+    git push origin main     # pushing updates the live GitHub Pages demo
+
+Files that must be included: app.js, index.html, styles.css (modified) and
+AI_HANDOFF.txt, README.md, favicon.svg, Taiwan_AI_Money_Planner_Presentation.pptx
+(new / previously untracked).
+
+4. OPTIONAL FOLLOW-UPS (not required)
+-------------------------------------
+- Commit the Node parser test as tests/parse.test.js so it can run in CI.
+- Fetch live exchange rates instead of the hardcoded CURRENCY_RATES table.
+- Add a service worker for offline caching of the static assets.
+================================================================================
