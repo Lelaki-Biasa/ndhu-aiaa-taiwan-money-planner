@@ -2,7 +2,9 @@
 CHANGELOG & PENDING GIT TASK — for AI assistants (e.g. Gemini)
 Project: Taiwan AI Money Planner (NDHU AIAA Final Project)
 Date: 2026-12-21
-Status: code changes DONE and TESTED — only the git commit/push remains
+Status: all changes COMMITTED and PUSHED to main (GitHub Pages is live)
+Last check: 2026-12-21 — Lighthouse Accessibility 100 / Best Practices 100 /
+            SEO 100, 0 console errors, parser tests ALL PASS.
 ================================================================================
 
 1. WHAT CHANGED (all files in the project root)
@@ -85,4 +87,17 @@ AI_HANDOFF.txt, README.md, favicon.svg, Taiwan_AI_Money_Planner_Presentation.ppt
 - Commit the Node parser test as tests/parse.test.js so it can run in CI.
 - Fetch live exchange rates instead of the hardcoded CURRENCY_RATES table.
 - Add a service worker for offline caching of the static assets.
+
+5. LATER UPDATES (2026-12-21, after the first push)
+----------------------------------------------------
+- 80ebcf1 "Add currency selector for monthly income/allowance" (added outside
+  this workspace): income can now be entered in TWD/USD/IDR/VND/PHP/MYR/THB/
+  JPY/KRW/EUR and is converted with convertToTWD(); a hint line and the income
+  badge show the original amount. Verified working (badge "Income: NT$ 32,258
+  (1,000 USD)", preset resets the selector to TWD).
+- styles.css: .cal-today .cal-num background changed from #0284c7 to #0369a1 so
+  the white "today" label passes the 4.5:1 contrast ratio (this was the single
+  Lighthouse accessibility failure; score is now 100).
+- .gitignore added (ignores Office lock files ~$*, Thumbs.db, .DS_Store) so the
+  PowerPoint lock file never gets committed.
 ================================================================================

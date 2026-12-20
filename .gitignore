@@ -1,0 +1,6 @@
+# Office lock files (PowerPoint/Word create these while a file is open)
+~$*
+
+# OS junk
+Thumbs.db
+.DS_Store

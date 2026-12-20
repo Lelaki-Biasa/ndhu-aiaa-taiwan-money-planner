@@ -725,7 +725,8 @@ th {
 }
 
 .cal-day.cal-today .cal-num {
-  background: var(--accent);
+  /* darker than --accent so white text keeps a 4.5:1 contrast ratio (Lighthouse) */
+  background: #0369a1;
   color: #fff;
   border-radius: 999px;
   padding: 1px 6px;
