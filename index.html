@@ -85,13 +85,14 @@
 
         <div class="form-row">
           <div class="form-group">
-            <label for="income">Monthly Income / Allowance (TWD)</label>
-            <input type="number" id="income" name="income" min="0" step="500" value="18000" required />
+            <label for="income">Monthly Income / Allowance</label>
+            <input type="number" id="income" name="income" min="0" step="any" value="18000" required />
           </div>
 
           <div class="form-group">
-            <label for="homeCurrency">Home Currency</label>
-            <select id="homeCurrency" name="homeCurrency">
+            <label for="incomeCurrency">Income Currency</label>
+            <select id="incomeCurrency" name="incomeCurrency">
+              <option value="TWD" selected>TWD (NT$)</option>
               <option value="USD">USD ($)</option>
               <option value="IDR">IDR (Rp)</option>
               <option value="VND">VND (₫)</option>
@@ -103,6 +104,22 @@
               <option value="EUR">EUR (€)</option>
             </select>
           </div>
+        </div>
+        <small id="incomeConvertedHint" class="hint hidden"></small>
+
+        <div class="form-group">
+          <label for="homeCurrency">Home Currency (for display &amp; conversion)</label>
+          <select id="homeCurrency" name="homeCurrency">
+            <option value="USD">USD ($)</option>
+            <option value="IDR">IDR (Rp)</option>
+            <option value="VND">VND (₫)</option>
+            <option value="PHP">PHP (₱)</option>
+            <option value="MYR">MYR (RM)</option>
+            <option value="THB">THB (฿)</option>
+            <option value="JPY">JPY (¥)</option>
+            <option value="KRW">KRW (₩)</option>
+            <option value="EUR">EUR (€)</option>
+          </select>
         </div>
 
         <div class="section-divider fixed-costs-header">

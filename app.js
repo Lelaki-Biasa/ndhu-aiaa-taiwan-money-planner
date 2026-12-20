@@ -420,7 +420,21 @@ function renderAnalysis(analysis) {
   document.getElementById("kpiCityCompare").textContent = `${diffSign}${formatTWD(cityDiff)}`;
   document.getElementById("kpiCitySub").textContent = `${formData.city} avg: ${formatTWD(benchmark.total)}/mo`;
 
-  document.getElementById("totalIncomeBadge").textContent = `Income: ${formatTWD(formData.income)}`;
+  const incomeHint = document.getElementById("incomeConvertedHint");
+  if (incomeHint) {
+    if (formData.incomeCurrency && formData.incomeCurrency !== "TWD") {
+      incomeHint.textContent = `Converted to ${formatTWD(formData.income)} for budgeting (approx. rate).`;
+      incomeHint.classList.remove("hidden");
+    } else {
+      incomeHint.textContent = "";
+      incomeHint.classList.add("hidden");
+    }
+  }
+
+  document.getElementById("totalIncomeBadge").textContent =
+    formData.incomeCurrency && formData.incomeCurrency !== "TWD"
+      ? `Income: ${formatTWD(formData.income)} (${formData.rawIncome.toLocaleString("en-US")} ${formData.incomeCurrency})`
+      : `Income: ${formatTWD(formData.income)}`;
   document.getElementById("loggedTotalBadge").textContent = `Logged: ${formatTWD(loggedTotal)}`;
 
   // Budget Breakdown Chart & Bars
@@ -1143,6 +1157,8 @@ function renderFixedCosts() {
 }
 
 function readFormData() {
+  const rawIncome = Math.max(0, Number(document.getElementById("income").value) || 0);
+  const incomeCurrency = document.getElementById("incomeCurrency").value;
   const rawSavings = Math.max(0, Number(document.getElementById("savingsGoal").value) || 0);
   const savingsCurrency = document.getElementById("savingsCurrency").value;
   const fixedTotal = fixedCosts.reduce((sum, item) => sum + Math.max(0, Number(item.amount) || 0), 0);
@@ -1153,7 +1169,9 @@ function readFormData() {
   return {
     city: document.getElementById("city").value,
     status: document.getElementById("status").value,
-    income: Math.max(0, Number(document.getElementById("income").value) || 0),
+    income: convertToTWD(rawIncome, incomeCurrency),
+    incomeCurrency,
+    rawIncome,
     homeCurrency: document.getElementById("homeCurrency").value,
     fixedCosts: fixedCosts.map((c) => ({ ...c })),
     fixedTotal,
@@ -1170,6 +1188,7 @@ function applyPreset(key) {
   document.getElementById("city").value = p.city;
   document.getElementById("status").value = p.status;
   document.getElementById("income").value = p.income;
+  document.getElementById("incomeCurrency").value = p.incomeCurrency || "TWD";
   document.getElementById("homeCurrency").value = p.homeCurrency;
   fixedCosts = p.fixedCosts.map((c) => ({ ...c }));
   saveFixedCosts(fixedCosts);
@@ -1254,6 +1273,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("prevMonthBtn").addEventListener("click", () => goToMonth(-1));
   document.getElementById("nextMonthBtn").addEventListener("click", () => goToMonth(1));
 
+  document.getElementById("incomeCurrency").addEventListener("change", autoRunAnalysis);
   document.getElementById("savingsCurrency").addEventListener("change", autoRunAnalysis);
 
   // Keep the meal draft in sync while the user types
