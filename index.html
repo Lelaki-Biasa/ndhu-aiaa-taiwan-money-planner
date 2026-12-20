@@ -4,6 +4,22 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Taiwan AI Money Planner — For Foreigners & International Students</title>
+  <meta
+    name="description"
+    content="Free budgeting and expense tracker for international students and expats in Taiwan: multi-currency conversion, city benchmarks, daily expense calendar, monthly PDF report and an AI money advisor that works 100% offline."
+  />
+  <meta name="theme-color" content="#0f766e" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Taiwan AI Money Planner" />
+  <meta
+    property="og:description"
+    content="Smart budgeting for international students & expats in Taiwan — track NT$ spending, compare city benchmarks and get AI advice."
+  />
+  <meta property="og:url" content="https://lelaki-biasa.github.io/ndhu-aiaa-taiwan-money-planner/" />
+  <meta name="twitter:card" content="summary" />
+
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -245,17 +261,17 @@
                 <div class="meal-row">
                   <label for="mealBreakfastName">Breakfast</label>
                   <input type="text" id="mealBreakfastName" placeholder="Taiwan Pancake, etc." />
-                  <input type="number" id="mealBreakfast" min="0" step="1" placeholder="NTD" />
+                  <input type="number" id="mealBreakfast" min="0" step="1" placeholder="NTD" aria-label="Breakfast amount in TWD" />
                 </div>
                 <div class="meal-row">
                   <label for="mealLunchName">Lunch</label>
                   <input type="text" id="mealLunchName" placeholder="Bento, etc." />
-                  <input type="number" id="mealLunch" min="0" step="1" placeholder="NTD" />
+                  <input type="number" id="mealLunch" min="0" step="1" placeholder="NTD" aria-label="Lunch amount in TWD" />
                 </div>
                 <div class="meal-row">
                   <label for="mealDinnerName">Dinner</label>
                   <input type="text" id="mealDinnerName" placeholder="Noodles, etc." />
-                  <input type="number" id="mealDinner" min="0" step="1" placeholder="NTD" />
+                  <input type="number" id="mealDinner" min="0" step="1" placeholder="NTD" aria-label="Dinner amount in TWD" />
                 </div>
               </div>
               <button type="submit" class="btn btn-secondary btn-sm btn-full">Save Daily Meals</button>
@@ -266,6 +282,7 @@
                 type="text"
                 id="dayExpenseName"
                 placeholder="Other (e.g. Laundry)"
+                aria-label="Other expense name"
                 required
               />
               <input
@@ -274,6 +291,7 @@
                 min="1"
                 step="1"
                 placeholder="NTD"
+                aria-label="Other expense amount in TWD"
                 required
               />
               <button type="submit" class="btn btn-primary btn-sm">Add</button>
@@ -330,6 +348,7 @@
             type="text"
             id="qaInput"
             placeholder="Ask a question about your Taiwan budget..."
+            aria-label="Ask the Taiwan money AI a question"
             required
           />
           <button type="submit" class="btn btn-primary">Ask AI</button>

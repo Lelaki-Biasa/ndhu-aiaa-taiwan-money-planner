@@ -1,0 +1,112 @@
+================================================================================
+PROJECT HANDOFF & TECHNICAL SUMMARY FOR AI ASSISTANTS
+Project: Taiwan AI Money Planner (NDHU AIAA Final Project)
+Live URL: https://lelaki-biasa.github.io/ndhu-aiaa-taiwan-money-planner/
+GitHub Repo: https://github.com/Lelaki-Biasa/ndhu-aiaa-taiwan-money-planner
+================================================================================
+
+1. OVERVIEW
+-----------
+A client-side static web application (pure HTML, CSS, Vanilla JS — no build step
+or backend required) designed as a practical budgeting and expense-tracking tool
+for international students and foreigners living in Taiwan.
+
+2. FILES IN THIS WORKSPACE
+--------------------------
+- index.html : Main UI layout, profile form, customizable fixed costs, dashboard
+               KPIs, donut chart container, daily expense calendar, AI advisor,
+               Q&A form, Gemini API modal, hidden #printReport container.
+               Also holds meta description / Open Graph tags for the GitHub
+               Pages demo link.
+- styles.css : Responsive grid styling, card/KPI styles, calendar grid, meal
+               rows, accessibility helpers (.sr-only, :focus-visible,
+               prefers-reduced-motion) and @media print rules for the monthly
+               PDF report (@page margins, no row splitting across pages).
+- app.js     : All application logic (currency rates, city benchmarks, expense
+               parser, local AI advisor, Q&A engine, calendar state, PDF report
+               generator, and optional Gemini API integration).
+- favicon.svg: Tab icon (inline SVG, no image assets required).
+- README.md  : Project overview, features, run/verify/deploy instructions.
+- AI_HANDOFF.txt : This document.
+
+3. KEY FEATURES & HOW THEY WORK
+-------------------------------
+A. Profile & Multi-Currency Conversion
+   - Cities supported in CITY_BENCHMARKS: Hualien, Taipei, New Taipei, Taichung,
+     Tainan, Kaohsiung (with student and worker monthly benchmarks).
+   - Home currencies in CURRENCY_RATES: USD, IDR, VND, PHP, MYR, THB, JPY, KRW,
+     EUR.
+   - Savings goal (#savingsGoal + #savingsCurrency) supports TWD or any currency
+     above; convertToTWD() converts it to TWD for all calculations.
+   - 1-click presets in PRESETS: "ndhu", "taipei", "taichung".
+
+B. Customizable Fixed Monthly Costs
+   - Rendered dynamically into #fixedCostsList from `fixedCosts` array.
+   - Users can rename items, edit NTD amounts, delete items, or click
+     #addFixedCostBtn ("+ Add Item").
+   - Persisted in localStorage under key: "taiwan_money_fixed_v1".
+   - The dashboard recomputes live while typing (400 ms debounce) — the
+     "Generate AI Money Plan" button only re-runs the optional Gemini call.
+   - Any item whose name matches /rent|dorm|房租|住宿/i is summed as `rent` for
+     the rent-to-income check and donut chart split.
+
+C. Natural-Language Expense Parser & Categorization
+   - parseExpenseText(rawText) splits on commas/newlines/semicolons and extracts
+     item name + NTD amount.
+   - Thousands separators are preserved: "rent 15,000" parses as 15000, while
+     "bento 120, 150" is still treated as two items.
+   - Also understands "NT$250 boba" (currency first), "1,500 rent" (amount
+     first) and quantities such as "laundry 100 x2" (= 200).
+   - classifyExpenseCategory(label) matches CATEGORY_RULES keywords as whole
+     tokens (e.g., 7-11 / 7-Eleven, FamilyMart, boba, bento, night market,
+     PX Mart, TRA, TPASS, NHI, laundry, Shopee, etc.), so "team dinner" is
+     NOT misfiled as a cafe just because it contains "tea".
+   - Quick-Log rows have an "Add" button that saves an item into the currently
+     selected calendar day (duplicate adds are blocked per date/label/amount).
+
+D. Daily Expense Calendar & Monthly Summary
+   - Calendar state: `calendarYear`, `calendarMonth`, `selectedDateKey` (YYYY-MM-DD).
+   - Persisted in localStorage under key: "taiwan_money_calendar_v2".
+   - Selected Day Panel includes:
+     1) Fixed daily meal inputs (#dayMealsForm):
+        - Breakfast (#mealBreakfastName, #mealBreakfast)
+        - Lunch (#mealLunchName, #mealLunch)
+        - Dinner (#mealDinnerName, #mealDinner)
+        Saves entries with mealType + foodName + amount (category: "Dining & Night Market").
+        Unsaved meal edits are kept in an in-memory draft, so re-rendering the
+        panel (adding an expense, deleting an item) never wipes what you typed;
+        switching to another date discards the draft for the previous date.
+     2) Other manual expense inputs (#dayExpenseForm):
+        - Item name (#dayExpenseName) + NTD amount (#dayExpenseAmount).
+        Uses classifyExpenseCategory() and appends to selectedDateKey.
+   - Monthly Summary calculates: Month Total Spent, Remaining Flex Budget,
+     Top Category, Avg / Active Day, and category progress bars.
+
+E. Print / Save Monthly PDF Report
+   - Clicking #printMonthPdfBtn runs buildMonthlyPrintReport() and window.print().
+   - Populates #printReport with: monthly overview stats, fixed monthly costs
+     table, category summary table, and full itemized daily expenses table.
+   - @media print in styles.css hides interactive UI and prints only #printReport.
+
+F. Dual AI Mode (Smart Local AI + Optional Gemini Live AI)
+   - Default: Smart Local AI (runs 100% locally in browser, 0 API tokens).
+   - Optional: Users can click #openApiModalBtn to enter a Gemini API key,
+     stored ONLY in sessionStorage under "taiwan_money_gemini_key".
+     The dialog closes on Escape and traps Tab focus while open.
+   - callGeminiAPI() calls gemini-2.0-flash via REST generateContent. The key
+     is sent in the "x-goog-api-key" header (never in the URL), requests time
+     out after 15 s, and a newer request aborts the previous one so stale
+     replies can't overwrite newer UI. Any failure falls back to Smart Local
+     AI. Gemini advice refreshes on explicit actions (Generate button,
+     preset, API save/clear), not on every keystroke.
+
+4. VERIFICATION & DEPLOYMENT NOTES
+----------------------------------
+- Syntax check: `node --check app.js`
+- Parser behaviour is covered by the ad-hoc Node test that loads the pure
+  functions from app.js and asserts amounts/categories (thousands separators,
+  currency-first, x2 quantities, word-boundary categories).
+- Local preview: Open index.html directly in any modern browser.
+- GitHub Pages deploys directly from the `main` branch root (`/`).
+  Remember to commit and `git push` after any future edits so the live URL
+  updates.

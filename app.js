@@ -85,11 +85,11 @@ const PRESETS = {
 const CATEGORY_RULES = [
   {
     category: "Convenience Store & Cafe",
-    keywords: ["7-11", "711", "familymart", "hi-life", "ok mart", "coffee", "cafe", "starbucks", "louisa", "cama", "boba", "milk tea", "tea"],
+    keywords: ["7-11", "711", "eleven", "familymart", "hi-life", "ok mart", "coffee", "cafe", "starbucks", "louisa", "cama", "boba", "milk tea", "tea"],
   },
   {
     category: "Dining & Night Market",
-    keywords: ["bento", "lunch", "dinner", "breakfast", "night market", "ubereats", "foodpanda", "restaurant", "noodle", "hotpot", "cafeteria", "meal", "eat"],
+    keywords: ["bento", "lunch", "lunchbox", "dinner", "breakfast", "night market", "ubereats", "foodpanda", "restaurant", "noodle", "hotpot", "cafeteria", "meal", "eat", "eats", "eating"],
   },
   {
     category: "Groceries",
@@ -97,7 +97,7 @@ const CATEGORY_RULES = [
   },
   {
     category: "Transport",
-    keywords: ["tra", "thsr", "mrt", "bus", "train", "youbike", "tpass", "uber", "taxi", "scooter", "gas", "petrol", "easycard"],
+    keywords: ["tra", "thsr", "mrt", "bus", "train", "youbike", "tpass", "uber", "taxi", "scooter", "gas", "gasoline", "petrol", "easycard"],
   },
   {
     category: "Health & Pharmacy",
@@ -115,15 +115,39 @@ let latestAnalysis = null;
 // Calendar Expense Storage & State
 // ==========================================
 const CALENDAR_STORAGE_KEY = "taiwan_money_calendar_v2";
-const todayDate = new Date();
-let calendarYear = todayDate.getFullYear();
-let calendarMonth = todayDate.getMonth(); // 0-indexed
-let selectedDateKey = formatDateKey(todayDate.getFullYear(), todayDate.getMonth(), todayDate.getDate());
+let calendarYear = new Date().getFullYear();
+let calendarMonth = new Date().getMonth(); // 0-indexed
+let selectedDateKey = getTodayKey();
 
 function formatDateKey(year, monthIndex, day) {
   const m = String(monthIndex + 1).padStart(2, "0");
   const d = String(day).padStart(2, "0");
   return `${year}-${m}-${d}`;
+}
+
+// Computed fresh on every call so an app left open past midnight stays correct.
+function getTodayKey() {
+  const now = new Date();
+  return formatDateKey(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+// Draft of unsaved Breakfast / Lunch / Dinner inputs so a re-render
+// (adding an expense, switching days, ...) never wipes what the user typed.
+let mealDraft = null;
+
+function getMealDraft() {
+  if (!mealDraft || mealDraft.key !== selectedDateKey) {
+    mealDraft = { key: selectedDateKey, values: {} };
+  }
+  return mealDraft;
+}
+
+function debounce(fn, delay) {
+  let timer = null;
+  return (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), delay);
+  };
 }
 
 function loadCalendarLog() {
@@ -180,34 +204,99 @@ function escapeHtml(str) {
 // ==========================================
 // Natural-Language Expense Parser
 // ==========================================
+// Lower-case and collapse punctuation to spaces so "7-11", "hi-life" and
+// "milk tea" can be matched as whole tokens instead of raw substrings
+// (which made "team dinner" match the keyword "tea", etc.).
+function normalizeTokens(text) {
+  return ` ${String(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ")} `;
+}
+
+const NORMALIZED_CATEGORY_RULES = CATEGORY_RULES.map((rule) => ({
+  category: rule.category,
+  keywords: rule.keywords.map((kw) => normalizeTokens(kw).trim()),
+}));
+
 function classifyExpenseCategory(label) {
-  const lower = label.toLowerCase();
-  for (const rule of CATEGORY_RULES) {
-    if (rule.keywords.some((kw) => lower.includes(kw))) {
+  const tokens = normalizeTokens(label);
+  for (const rule of NORMALIZED_CATEGORY_RULES) {
+    if (rule.keywords.some((kw) => tokens.includes(` ${kw} `))) {
       return rule.category;
     }
   }
   return "Other / Entertainment";
 }
 
+// Splits on new lines / semicolons / commas, but keeps commas that are part
+// of a thousands separator ("rent 15,000" stays one chunk).
+function splitExpenseChunks(rawText) {
+  const chunks = [];
+  for (const line of String(rawText).split(/[\n;]+/)) {
+    let current = "";
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === ",") {
+        const left = current.match(/(\d{1,3})$/);
+        const right = line.slice(i + 1).match(/^(\d{3})(?!\d)/);
+        // "15,000" -> keep as one number; "120,500" -> treat as two items
+        const isThousands = left && right && Number(`${left[1]}${right[1]}`) < 100000;
+        if (!isThousands) {
+          chunks.push(current); // real item separator
+          current = "";
+          continue;
+        }
+      }
+      current += ch;
+    }
+    chunks.push(current);
+  }
+  return chunks.map((c) => c.trim()).filter(Boolean);
+}
+
+const AMOUNT = String.raw`\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?`;
+const CURRENCY = String.raw`(?:NT\$|TWD|US\$|RM|[€¥₩₱฿₫$])`;
+const QUANTITY = String.raw`(?:x|×)\s*(\d+)`;
+
+// "label ... 150", "bento 120 x2", "dinner: 350", "TRA train NT$440"
+const EXPENSE_WITH_LABEL_RE = new RegExp(
+  `^(.*?)\\s*(?:[-:–—]\\s*)?(?:${CURRENCY}\\s*)?(${AMOUNT})\\s*(?:${QUANTITY})?\\s*(?:NT\\$|TWD)?$`,
+  "i"
+);
+// "NT$250 boba" or "1,500 rent" — currency / amount first, label after
+const EXPENSE_WITH_TRAILING_LABEL_RE = new RegExp(
+  `^${CURRENCY}?\\s*(${AMOUNT})\\s*(?:[-:–—]\\s*)?(.+)$`,
+  "i"
+);
+
+function parseExpenseChunk(chunk) {
+  let label = "";
+  let rawAmount = "";
+  let quantity = "";
+
+  let match = chunk.match(EXPENSE_WITH_LABEL_RE);
+  if (match) {
+    label = match[1];
+    rawAmount = match[2];
+    quantity = match[3] || "";
+  } else {
+    match = chunk.match(EXPENSE_WITH_TRAILING_LABEL_RE);
+    if (!match) return null;
+    label = match[2];
+    rawAmount = match[1];
+  }
+
+  const amount = Math.round(parseFloat(rawAmount.replace(/,/g, "")) * (Number(quantity) || 1));
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+
+  label = label.replace(/[-:–—\s]+$/, "").trim() || "Misc Expense";
+  return { label, amount, category: classifyExpenseCategory(label) };
+}
+
 function parseExpenseText(rawText) {
   if (!rawText || !rawText.trim()) return [];
-  const chunks = rawText
-    .split(/[\n,;]+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-
   const items = [];
-  for (const chunk of chunks) {
-    // Match the last number in the chunk (e.g., "7-11 coffee 55" or "TRA train NT$440")
-    const match = chunk.match(/^(.*?)(?:nt\$|\$|twd)?\s*(\d+(?:\.\d+)?)\s*(?:nt\$|twd)?$/i);
-    if (!match) continue;
-
-    const label = match[1].replace(/[-:]+$/, "").trim() || "Misc Expense";
-    const amount = Math.round(parseFloat(match[2]));
-    if (amount <= 0) continue;
-
-    items.push({ label, amount, category: classifyExpenseCategory(label) });
+  for (const chunk of splitExpenseChunks(rawText)) {
+    const item = parseExpenseChunk(chunk);
+    if (item) items.push(item);
   }
   return items;
 }
@@ -373,7 +462,7 @@ function renderCalendarAndMonthlySummary() {
 
   const firstDayOfWeek = new Date(calendarYear, calendarMonth, 1).getDay();
   const daysInMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
-  const todayKey = formatDateKey(todayDate.getFullYear(), todayDate.getMonth(), todayDate.getDate());
+  const todayKey = getTodayKey();
 
   const grid = document.getElementById("calendarGrid");
   let html = "";
@@ -399,12 +488,20 @@ function renderCalendarAndMonthlySummary() {
       }
     }
 
+    const isSelected = key === selectedDateKey;
+    const isToday = key === todayKey;
     const classes = ["cal-day"];
-    if (key === todayKey) classes.push("cal-today");
-    if (key === selectedDateKey) classes.push("cal-selected");
+    if (isToday) classes.push("cal-today");
+    if (isSelected) classes.push("cal-selected");
+
+    const ariaLabel = `${MONTH_NAMES[calendarMonth]} ${day}, ${calendarYear}${
+      daySum > 0 ? `, ${formatTWD(daySum)} spent` : ", no spending logged"
+    }${isToday ? ", today" : ""}`;
 
     html += `
-      <button type="button" class="${classes.join(" ")}" data-date="${key}">
+      <button type="button" class="${classes.join(" ")}" data-date="${key}"
+        aria-label="${ariaLabel}" aria-pressed="${isSelected}"
+        ${isToday ? 'aria-current="date"' : ""}>
         <span class="cal-num">${day}</span>
         ${daySum > 0 ? `<span class="cal-amt">NT$${daySum.toLocaleString("en-US")}</span>` : ""}
       </button>
@@ -429,7 +526,8 @@ function renderSelectedDayPanel() {
   const dayTotal = entries.reduce((s, x) => s + x.amount, 0);
   document.getElementById("selectedDayTotal").textContent = formatTWD(dayTotal);
 
-  // Sync fixed Breakfast / Lunch / Dinner inputs for this date
+  // Sync fixed Breakfast / Lunch / Dinner inputs for this date.
+  // Unsaved edits live in `mealDraft`, so a re-render never wipes them.
   const findMeal = (name) =>
     entries.find(
       (item) =>
@@ -438,16 +536,18 @@ function renderSelectedDayPanel() {
         item.label.toLowerCase().startsWith(`${name.toLowerCase()}:`)
     );
 
-  const b = findMeal("Breakfast");
-  const l = findMeal("Lunch");
-  const d = findMeal("Dinner");
+  const draft = getMealDraft();
+  const syncMealFields = (mealType, entry) => {
+    const draftValue = draft.values[mealType];
+    document.getElementById(`meal${mealType}Name`).value =
+      draftValue !== undefined ? draftValue.name : entry?.foodName ?? "";
+    document.getElementById(`meal${mealType}`).value =
+      draftValue !== undefined ? draftValue.amount : entry?.amount ?? "";
+  };
 
-  document.getElementById("mealBreakfastName").value = b?.foodName ?? "";
-  document.getElementById("mealBreakfast").value = b?.amount ?? "";
-  document.getElementById("mealLunchName").value = l?.foodName ?? "";
-  document.getElementById("mealLunch").value = l?.amount ?? "";
-  document.getElementById("mealDinnerName").value = d?.foodName ?? "";
-  document.getElementById("mealDinner").value = d?.amount ?? "";
+  syncMealFields("Breakfast", findMeal("Breakfast"));
+  syncMealFields("Lunch", findMeal("Lunch"));
+  syncMealFields("Dinner", findMeal("Dinner"));
 
   const listEl = document.getElementById("dayExpensesList");
   if (!entries.length) {
@@ -587,6 +687,14 @@ function renderBreakdownBars(segments, income) {
     .join("");
 }
 
+// Items from the Quick-Log panel that were already saved to the calendar,
+// keyed by date + label + amount so re-running the analysis can't double-add.
+const addedQuickLog = new Set();
+
+function quickLogSignature(dateKey, item) {
+  return `${dateKey}::${item.label}::${item.amount}`;
+}
+
 function renderParsedExpensesTable(expenses) {
   const container = document.getElementById("parsedExpensesContainer");
   if (!expenses.length) {
@@ -595,29 +703,59 @@ function renderParsedExpensesTable(expenses) {
   }
 
   const rows = expenses
-    .map(
-      (item) => `
+    .map((item, idx) => {
+      const alreadyAdded = addedQuickLog.has(quickLogSignature(selectedDateKey, item));
+      return `
       <tr>
         <td>${escapeHtml(item.label)}</td>
         <td><span class="cat-tag">${escapeHtml(item.category)}</span></td>
         <td><strong>${formatTWD(item.amount)}</strong></td>
+        <td>
+          <button
+            type="button"
+            class="btn-chip"
+            data-add-idx="${idx}"
+            ${alreadyAdded ? "disabled" : ""}
+            aria-label="${alreadyAdded ? "Already saved to" : "Save"} ${selectedDateKey}: ${escapeHtml(item.label)}"
+          >${alreadyAdded ? "Added ✓" : "Add"}</button>
+        </td>
       </tr>
-    `
-    )
+    `;
+    })
     .join("");
 
   container.innerHTML = `
+    <p class="hint">Click <strong>Add</strong> to save an item into the calendar day shown above (${selectedDateKey}).</p>
     <table>
       <thead>
         <tr>
           <th>Item</th>
           <th>AI Category</th>
           <th>Amount</th>
+          <th><span class="sr-only">Add to calendar</span>Calendar</th>
         </tr>
       </thead>
       <tbody>${rows}</tbody>
     </table>
   `;
+
+  container.querySelectorAll("[data-add-idx]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const item = expenses[Number(btn.dataset.addIdx)];
+      if (!item) return;
+      const signature = quickLogSignature(selectedDateKey, item);
+      if (addedQuickLog.has(signature)) return;
+
+      calendarLog[selectedDateKey] = [
+        ...(calendarLog[selectedDateKey] || []),
+        { label: item.label, amount: item.amount, category: item.category },
+      ];
+      addedQuickLog.add(signature);
+      saveCalendarLog(calendarLog);
+      renderCalendarAndMonthlySummary();
+      renderParsedExpensesTable(expenses);
+    });
+  });
 }
 
 // ==========================================
@@ -644,28 +782,48 @@ function updateModeUI() {
   }
 }
 
+let geminiAbortController = null;
+let geminiRequestId = 0;
+const GEMINI_TIMEOUT_MS = 15000;
+
 async function callGeminiAPI(promptText) {
   const apiKey = getGeminiKey();
   if (!apiKey) return null;
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: promptText }] }],
-      generationConfig: { temperature: 0.5, maxOutputTokens: 350 },
-    }),
-  });
+  // A newer call cancels the in-flight one so responses can't race.
+  if (geminiAbortController) geminiAbortController.abort();
+  const controller = new AbortController();
+  geminiAbortController = controller;
+  const timeoutId = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
 
-  if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
-  const data = await res.json();
-  return data?.candidates?.[0]?.content?.parts?.[0]?.text || null;
+  try {
+    const res = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
+      {
+        method: "POST",
+        // Key goes in a header, never in the URL (URLs end up in logs).
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: promptText }] }],
+          generationConfig: { temperature: 0.5, maxOutputTokens: 350 },
+        }),
+        signal: controller.signal,
+      }
+    );
+
+    if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
+    const data = await res.json();
+    return data?.candidates?.[0]?.content?.parts?.[0]?.text || null;
+  } finally {
+    clearTimeout(timeoutId);
+    if (geminiAbortController === controller) geminiAbortController = null;
+  }
 }
 
 async function enhanceWithGeminiIfEnabled(analysis) {
   if (!getGeminiKey()) return;
 
+  const requestId = ++geminiRequestId;
   const summaryBox = document.getElementById("aiSummaryBox");
   const prevText = summaryBox.textContent;
   summaryBox.textContent = "Asking Gemini AI for personalized Taiwan advice...";
@@ -677,6 +835,7 @@ Give a concise 2-sentence assessment followed by 3 short bullet points with Taiw
 
   try {
     const reply = await callGeminiAPI(prompt);
+    if (requestId !== geminiRequestId) return; // superseded by a newer request
     if (reply) {
       const lines = reply
         .split("\n")
@@ -694,6 +853,7 @@ Give a concise 2-sentence assessment followed by 3 short bullet points with Taiw
     }
   } catch {
     // Seamless fallback to Smart Local AI so live demo never breaks
+    if (requestId !== geminiRequestId) return;
     summaryBox.textContent = prevText;
   }
 }
@@ -725,14 +885,23 @@ function answerLocally(question, analysis) {
   }
 
   if (q.includes("save") || q.includes("more")) {
-    return `To save NT$2,000 more per month in ${formData.city}: (1) Cut delivery/cafe drinks by NT$70/day (saves ~NT$2,100), (2) Use PX Mart evening discounts or student cafeterias, and (3) Use TPASS/EasyCard commuter passes if you ride transit daily.`;
+    const asked = question.match(/(\d[\d,]*)/);
+    const target = asked ? parseInt(asked[1].replace(/,/g, ""), 10) : 0;
+    if (target > 0) {
+      const perDay = Math.max(1, Math.round(target / 30));
+      return `To save ${formatTWD(target)} more per month in ${formData.city}: (1) Skip one delivery order or cafe drink most days (≈${formatTWD(perDay)}/day), (2) Swap two restaurant meals a week for PX Mart groceries or campus cafeteria prices, and (3) Use TPASS/EasyCard commuter passes if you ride transit daily.`;
+    }
+    return `To save more per month in ${formData.city}: (1) Cut delivery/cafe drinks by ~NT$70/day (saves ~NT$2,100), (2) Use PX Mart evening discounts or student cafeterias, and (3) Use TPASS/EasyCard commuter passes if you ride transit daily.`;
   }
 
   return `Based on your ${formData.city} budget: your income is ${formatTWD(formData.income)}, fixed bills are ${formatTWD(analysis.fixedTotal)}, and your safe daily spend is ${formatTWD(safeDailySpend)}/day (${formatHomeCurrency(safeDailySpend, formData.homeCurrency)}). Try asking about a specific purchase (e.g., "Can I afford NT$2500?") or your rent!`;
 }
 
+let qaRequestId = 0;
+
 async function handleQA(question) {
   if (!latestAnalysis) return;
+  const requestId = ++qaRequestId;
   const answerEl = document.getElementById("qaAnswer");
   answerEl.classList.remove("hidden");
   answerEl.textContent = "Thinking...";
@@ -743,252 +912,19 @@ async function handleQA(question) {
 Question: "${question}"
 Give a helpful, concise 2-3 sentence answer in plain text.`;
       const reply = await callGeminiAPI(prompt);
+      if (requestId !== qaRequestId) return; // a newer question owns the answer box
       if (reply) {
         answerEl.textContent = reply;
         return;
       }
     } catch {
+      if (requestId !== qaRequestId) return;
       // Fallback to local Q&A
     }
   }
 
   answerEl.textContent = answerLocally(question, latestAnalysis);
 }
-
-// ==========================================
-// Form & Event Wiring
-// ==========================================
-const FIXED_COSTS_STORAGE_KEY = "taiwan_money_fixed_v1";
-
-function loadFixedCosts() {
-  try {
-    const raw = localStorage.getItem(FIXED_COSTS_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return [
-    { name: "Rent / Dorm", amount: 5500 },
-    { name: "Phone & Utilities", amount: 800 },
-  ];
-}
-
-function saveFixedCosts(items) {
-  try {
-    localStorage.setItem(FIXED_COSTS_STORAGE_KEY, JSON.stringify(items));
-  } catch {
-    // ignore storage errors
-  }
-}
-
-let fixedCosts = loadFixedCosts();
-
-function renderFixedCosts() {
-  const container = document.getElementById("fixedCostsList");
-  if (!fixedCosts.length) {
-    container.innerHTML = `<p class="hint">No fixed monthly costs added. Click "+ Add Item" if needed.</p>`;
-    return;
-  }
-
-  container.innerHTML = fixedCosts
-    .map(
-      (item, idx) => `
-      <div class="fixed-cost-row">
-        <input
-          type="text"
-          class="fixed-name-input"
-          data-idx="${idx}"
-          value="${escapeHtml(item.name)}"
-          placeholder="Cost name (e.g. Rent)"
-        />
-        <input
-          type="number"
-          class="fixed-amt-input"
-          data-idx="${idx}"
-          min="0"
-          step="1"
-          value="${item.amount}"
-          placeholder="NTD"
-        />
-        <button type="button" class="btn-del fixed-del-btn" data-idx="${idx}" aria-label="Remove fixed cost">&times;</button>
-      </div>
-    `
-    )
-    .join("");
-
-  container.querySelectorAll(".fixed-name-input").forEach((input) => {
-    input.addEventListener("input", () => {
-      fixedCosts[Number(input.dataset.idx)].name = input.value;
-      saveFixedCosts(fixedCosts);
-    });
-  });
-
-  container.querySelectorAll(".fixed-amt-input").forEach((input) => {
-    input.addEventListener("input", () => {
-      fixedCosts[Number(input.dataset.idx)].amount = Math.max(0, Number(input.value) || 0);
-      saveFixedCosts(fixedCosts);
-    });
-  });
-
-  container.querySelectorAll(".fixed-del-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      fixedCosts = fixedCosts.filter((_, i) => i !== Number(btn.dataset.idx));
-      saveFixedCosts(fixedCosts);
-      renderFixedCosts();
-      runAnalysis();
-    });
-  });
-}
-
-function readFormData() {
-  const rawSavings = Math.max(0, Number(document.getElementById("savingsGoal").value) || 0);
-  const savingsCurrency = document.getElementById("savingsCurrency").value;
-  const fixedTotal = fixedCosts.reduce((sum, item) => sum + Math.max(0, Number(item.amount) || 0), 0);
-  const rent = fixedCosts
-    .filter((item) => /rent|dorm|房租|住宿/i.test(item.name))
-    .reduce((sum, item) => sum + Math.max(0, Number(item.amount) || 0), 0);
-
-  return {
-    city: document.getElementById("city").value,
-    status: document.getElementById("status").value,
-    income: Math.max(0, Number(document.getElementById("income").value) || 0),
-    homeCurrency: document.getElementById("homeCurrency").value,
-    fixedCosts: fixedCosts.map((c) => ({ ...c })),
-    fixedTotal,
-    rent,
-    savingsGoal: convertToTWD(rawSavings, savingsCurrency),
-    savingsCurrency,
-    expenseText: document.getElementById("expenseText").value,
-  };
-}
-
-function applyPreset(key) {
-  const p = PRESETS[key];
-  if (!p) return;
-  document.getElementById("city").value = p.city;
-  document.getElementById("status").value = p.status;
-  document.getElementById("income").value = p.income;
-  document.getElementById("homeCurrency").value = p.homeCurrency;
-  fixedCosts = p.fixedCosts.map((c) => ({ ...c }));
-  saveFixedCosts(fixedCosts);
-  renderFixedCosts();
-  document.getElementById("savingsGoal").value = p.savingsGoal;
-  document.getElementById("savingsCurrency").value = "TWD";
-  document.getElementById("expenseText").value = p.expenseText;
-  runAnalysis();
-}
-
-async function runAnalysis() {
-  const analysis = computeBudgetAnalysis(readFormData());
-  renderAnalysis(analysis);
-  await enhanceWithGeminiIfEnabled(analysis);
-}
-
-document.addEventListener("DOMContentLoaded", () => {
-  renderFixedCosts();
-  updateModeUI();
-  runAnalysis();
-
-  document.getElementById("addFixedCostBtn").addEventListener("click", () => {
-    fixedCosts.push({ name: "", amount: 0 });
-    saveFixedCosts(fixedCosts);
-    renderFixedCosts();
-  });
-
-  document.getElementById("plannerForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    runAnalysis();
-  });
-
-  document.querySelectorAll("[data-preset]").forEach((btn) => {
-    btn.addEventListener("click", () => applyPreset(btn.dataset.preset));
-  });
-
-  document.getElementById("qaForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const input = document.getElementById("qaInput");
-    if (input.value.trim()) handleQA(input.value.trim());
-  });
-
-  document.querySelectorAll(".qa-chip").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.getElementById("qaInput").value = btn.dataset.q;
-      handleQA(btn.dataset.q);
-    });
-  });
-
-  // Calendar navigation & day expense logger
-  document.getElementById("prevMonthBtn").addEventListener("click", () => {
-    calendarMonth -= 1;
-    if (calendarMonth < 0) {
-      calendarMonth = 11;
-      calendarYear -= 1;
-    }
-    selectedDateKey = formatDateKey(calendarYear, calendarMonth, 1);
-    renderCalendarAndMonthlySummary();
-  });
-
-  document.getElementById("nextMonthBtn").addEventListener("click", () => {
-    calendarMonth += 1;
-    if (calendarMonth > 11) {
-      calendarMonth = 0;
-      calendarYear += 1;
-    }
-    selectedDateKey = formatDateKey(calendarYear, calendarMonth, 1);
-    renderCalendarAndMonthlySummary();
-  });
-
-  document.getElementById("savingsCurrency").addEventListener("change", () => {
-    runAnalysis();
-  });
-
-  document.getElementById("dayMealsForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const mealsConfig = [
-      {
-        mealType: "Breakfast",
-        foodName: document.getElementById("mealBreakfastName").value.trim(),
-        amount: Math.round(Number(document.getElementById("mealBreakfast").value) || 0),
-      },
-      {
-        mealType: "Lunch",
-        foodName: document.getElementById("mealLunchName").value.trim(),
-        amount: Math.round(Number(document.getElementById("mealLunch").value) || 0),
-      },
-      {
-        mealType: "Dinner",
-        foodName: document.getElementById("mealDinnerName").value.trim(),
-        amount: Math.round(Number(document.getElementById("mealDinner").value) || 0),
-      },
-    ];
-
-    const mealTypeNames = mealsConfig.map((m) => m.mealType);
-    const existing = (calendarLog[selectedDateKey] || []).filter(
-      (item) => !mealTypeNames.includes(item.mealType) && !mealTypeNames.includes(item.label)
-    );
-
-    const mealEntries = mealsConfig
-      .filter((m) => m.amount > 0)
-      .map((m) => ({
-        mealType: m.mealType,
-        foodName: m.foodName,
-        label: m.foodName ? `${m.mealType}: ${m.foodName}` : m.mealType,
-        amount: m.amount,
-        category: "Dining & Night Market",
-      }));
-
-    const combined = [...mealEntries, ...existing];
-    if (combined.length) {
-      calendarLog[selectedDateKey] = combined;
-    } else {
-      delete calendarLog[selectedDateKey];
-    }
-    saveCalendarLog(calendarLog);
-    renderCalendarAndMonthlySummary();
-  });
 
 function buildMonthlyPrintReport() {
   const monthName = MONTH_NAMES[calendarMonth];
@@ -1116,6 +1052,269 @@ function buildMonthlyPrintReport() {
   `;
 }
 
+// ==========================================
+// Form & Event Wiring
+// ==========================================
+const FIXED_COSTS_STORAGE_KEY = "taiwan_money_fixed_v1";
+
+function loadFixedCosts() {
+  try {
+    const raw = localStorage.getItem(FIXED_COSTS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return [
+    { name: "Rent / Dorm", amount: 5500 },
+    { name: "Phone & Utilities", amount: 800 },
+  ];
+}
+
+function saveFixedCosts(items) {
+  try {
+    localStorage.setItem(FIXED_COSTS_STORAGE_KEY, JSON.stringify(items));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+let fixedCosts = loadFixedCosts();
+
+function renderFixedCosts() {
+  const container = document.getElementById("fixedCostsList");
+  if (!fixedCosts.length) {
+    container.innerHTML = `<p class="hint">No fixed monthly costs added. Click "+ Add Item" if needed.</p>`;
+    return;
+  }
+
+  container.innerHTML = fixedCosts
+    .map(
+      (item, idx) => `
+      <div class="fixed-cost-row">
+        <input
+          type="text"
+          class="fixed-name-input"
+          data-idx="${idx}"
+          value="${escapeHtml(item.name)}"
+          placeholder="Cost name (e.g. Rent)"
+        />
+        <input
+          type="number"
+          class="fixed-amt-input"
+          data-idx="${idx}"
+          min="0"
+          step="1"
+          value="${item.amount}"
+          placeholder="NTD"
+        />
+        <button type="button" class="btn-del fixed-del-btn" data-idx="${idx}" aria-label="Remove fixed cost">&times;</button>
+      </div>
+    `
+    )
+    .join("");
+
+  container.querySelectorAll(".fixed-name-input").forEach((input) => {
+    input.addEventListener("input", () => {
+      fixedCosts[Number(input.dataset.idx)].name = input.value;
+      saveFixedCosts(fixedCosts);
+      autoRunAnalysis();
+    });
+  });
+
+  container.querySelectorAll(".fixed-amt-input").forEach((input) => {
+    input.addEventListener("input", () => {
+      fixedCosts[Number(input.dataset.idx)].amount = Math.max(0, Number(input.value) || 0);
+      saveFixedCosts(fixedCosts);
+      autoRunAnalysis();
+    });
+  });
+
+  container.querySelectorAll(".fixed-del-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      fixedCosts = fixedCosts.filter((_, i) => i !== Number(btn.dataset.idx));
+      saveFixedCosts(fixedCosts);
+      renderFixedCosts();
+      autoRunAnalysis();
+    });
+  });
+}
+
+function readFormData() {
+  const rawSavings = Math.max(0, Number(document.getElementById("savingsGoal").value) || 0);
+  const savingsCurrency = document.getElementById("savingsCurrency").value;
+  const fixedTotal = fixedCosts.reduce((sum, item) => sum + Math.max(0, Number(item.amount) || 0), 0);
+  const rent = fixedCosts
+    .filter((item) => /rent|dorm|房租|住宿/i.test(item.name))
+    .reduce((sum, item) => sum + Math.max(0, Number(item.amount) || 0), 0);
+
+  return {
+    city: document.getElementById("city").value,
+    status: document.getElementById("status").value,
+    income: Math.max(0, Number(document.getElementById("income").value) || 0),
+    homeCurrency: document.getElementById("homeCurrency").value,
+    fixedCosts: fixedCosts.map((c) => ({ ...c })),
+    fixedTotal,
+    rent,
+    savingsGoal: convertToTWD(rawSavings, savingsCurrency),
+    savingsCurrency,
+    expenseText: document.getElementById("expenseText").value,
+  };
+}
+
+function applyPreset(key) {
+  const p = PRESETS[key];
+  if (!p) return;
+  document.getElementById("city").value = p.city;
+  document.getElementById("status").value = p.status;
+  document.getElementById("income").value = p.income;
+  document.getElementById("homeCurrency").value = p.homeCurrency;
+  fixedCosts = p.fixedCosts.map((c) => ({ ...c }));
+  saveFixedCosts(fixedCosts);
+  renderFixedCosts();
+  document.getElementById("savingsGoal").value = p.savingsGoal;
+  document.getElementById("savingsCurrency").value = "TWD";
+  document.getElementById("expenseText").value = p.expenseText;
+  runAnalysis({ enhance: true });
+}
+
+// Recomputes the dashboard without touching the Gemini API (used while typing).
+const autoRunAnalysis = debounce(() => runAnalysis(), 400);
+
+async function runAnalysis({ enhance = false } = {}) {
+  const analysis = computeBudgetAnalysis(readFormData());
+  renderAnalysis(analysis);
+  if (enhance) await enhanceWithGeminiIfEnabled(analysis);
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  renderFixedCosts();
+  updateModeUI();
+  runAnalysis({ enhance: true });
+
+  document.getElementById("addFixedCostBtn").addEventListener("click", () => {
+    fixedCosts.push({ name: "", amount: 0 });
+    saveFixedCosts(fixedCosts);
+    renderFixedCosts();
+    autoRunAnalysis();
+  });
+
+  document.getElementById("plannerForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    runAnalysis({ enhance: true });
+  });
+
+  // Live recompute: KPIs / chart / summary update as the user types,
+  // instead of only after pressing "Generate AI Money Plan".
+  ["income", "expenseText", "savingsGoal"].forEach((id) => {
+    document.getElementById(id).addEventListener("input", autoRunAnalysis);
+  });
+  ["city", "status", "homeCurrency"].forEach((id) => {
+    document.getElementById(id).addEventListener("change", autoRunAnalysis);
+  });
+
+  document.querySelectorAll("[data-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => applyPreset(btn.dataset.preset));
+  });
+
+  document.getElementById("qaForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const input = document.getElementById("qaInput");
+    if (input.value.trim()) handleQA(input.value.trim());
+  });
+
+  document.querySelectorAll(".qa-chip").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.getElementById("qaInput").value = btn.dataset.q;
+      handleQA(btn.dataset.q);
+    });
+  });
+
+  // Calendar navigation (keeps the selected day-of-month when possible)
+  const goToMonth = (delta) => {
+    const currentDay = Number(selectedDateKey.slice(8, 10)) || 1;
+    let month = calendarMonth + delta;
+    let year = calendarYear;
+    if (month < 0) {
+      month = 11;
+      year -= 1;
+    } else if (month > 11) {
+      month = 0;
+      year += 1;
+    }
+    calendarMonth = month;
+    calendarYear = year;
+    const daysInTarget = new Date(year, month + 1, 0).getDate();
+    selectedDateKey = formatDateKey(year, month, Math.min(currentDay, daysInTarget));
+    renderCalendarAndMonthlySummary();
+  };
+
+  document.getElementById("prevMonthBtn").addEventListener("click", () => goToMonth(-1));
+  document.getElementById("nextMonthBtn").addEventListener("click", () => goToMonth(1));
+
+  document.getElementById("savingsCurrency").addEventListener("change", autoRunAnalysis);
+
+  // Keep the meal draft in sync while the user types
+  ["Breakfast", "Lunch", "Dinner"].forEach((mealType) => {
+    const sync = () => {
+      const draft = getMealDraft();
+      draft.values[mealType] = {
+        name: document.getElementById(`meal${mealType}Name`).value,
+        amount: document.getElementById(`meal${mealType}`).value,
+      };
+    };
+    document.getElementById(`meal${mealType}Name`).addEventListener("input", sync);
+    document.getElementById(`meal${mealType}`).addEventListener("input", sync);
+  });
+
+  document.getElementById("dayMealsForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const mealsConfig = [
+      {
+        mealType: "Breakfast",
+        foodName: document.getElementById("mealBreakfastName").value.trim(),
+        amount: Math.round(Number(document.getElementById("mealBreakfast").value) || 0),
+      },
+      {
+        mealType: "Lunch",
+        foodName: document.getElementById("mealLunchName").value.trim(),
+        amount: Math.round(Number(document.getElementById("mealLunch").value) || 0),
+      },
+      {
+        mealType: "Dinner",
+        foodName: document.getElementById("mealDinnerName").value.trim(),
+        amount: Math.round(Number(document.getElementById("mealDinner").value) || 0),
+      },
+    ];
+
+    const mealTypeNames = mealsConfig.map((m) => m.mealType);
+    const existing = (calendarLog[selectedDateKey] || []).filter(
+      (item) => !mealTypeNames.includes(item.mealType) && !mealTypeNames.includes(item.label)
+    );
+
+    const mealEntries = mealsConfig
+      .filter((m) => m.amount > 0)
+      .map((m) => ({
+        mealType: m.mealType,
+        foodName: m.foodName,
+        label: m.foodName ? `${m.mealType}: ${m.foodName}` : m.mealType,
+        amount: m.amount,
+        category: "Dining & Night Market",
+      }));
+
+    const combined = [...mealEntries, ...existing];
+    if (combined.length) {
+      calendarLog[selectedDateKey] = combined;
+    } else {
+      delete calendarLog[selectedDateKey];
+    }
+    saveCalendarLog(calendarLog);
+    mealDraft = null; // saved — drop the draft so values come from the log again
+    renderCalendarAndMonthlySummary();
+  });
+
   document.getElementById("dayExpenseForm").addEventListener("submit", (e) => {
     e.preventDefault();
     const nameInput = document.getElementById("dayExpenseName");
@@ -1143,15 +1342,52 @@ function buildMonthlyPrintReport() {
 
   // Modal controls
   const modal = document.getElementById("apiModal");
+  const keyInput = document.getElementById("geminiKeyInput");
+  let modalReturnFocus = null;
+
   const openModal = () => {
-    document.getElementById("geminiKeyInput").value = getGeminiKey();
+    modalReturnFocus = document.activeElement;
+    keyInput.value = getGeminiKey();
     modal.classList.remove("hidden");
+    keyInput.focus();
+    keyInput.select();
   };
-  const closeModal = () => modal.classList.add("hidden");
+
+  const closeModal = () => {
+    if (modal.classList.contains("hidden")) return;
+    modal.classList.add("hidden");
+    if (modalReturnFocus && typeof modalReturnFocus.focus === "function") {
+      modalReturnFocus.focus();
+    }
+  };
 
   document.getElementById("openApiModalBtn").addEventListener("click", openModal);
   document.getElementById("closeModalBtn").addEventListener("click", closeModal);
   document.getElementById("closeModalBackdrop").addEventListener("click", closeModal);
+
+  document.addEventListener("keydown", (e) => {
+    if (modal.classList.contains("hidden")) return;
+    if (e.key === "Escape") {
+      closeModal();
+      return;
+    }
+    if (e.key === "Tab") {
+      // Simple focus trap: keep Tab cycling inside the dialog
+      const focusable = [...modal.querySelectorAll("button, input, select, textarea, a[href]")].filter(
+        (el) => !el.disabled && el.offsetParent !== null
+      );
+      if (!focusable.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  });
 
   document.getElementById("saveApiBtn").addEventListener("click", () => {
     const val = document.getElementById("geminiKeyInput").value.trim();
@@ -1162,7 +1398,7 @@ function buildMonthlyPrintReport() {
     }
     updateModeUI();
     closeModal();
-    runAnalysis();
+    runAnalysis({ enhance: true });
   });
 
   document.getElementById("clearApiBtn").addEventListener("click", () => {
@@ -1170,6 +1406,6 @@ function buildMonthlyPrintReport() {
     document.getElementById("geminiKeyInput").value = "";
     updateModeUI();
     closeModal();
-    runAnalysis();
+    runAnalysis({ enhance: true });
   });
 });
