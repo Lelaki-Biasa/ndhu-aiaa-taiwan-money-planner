@@ -88,7 +88,7 @@ const CATEGORY_RULES = [
     keywords: ["7-11", "711", "eleven", "familymart", "hi-life", "ok mart", "coffee", "cafe", "starbucks", "louisa", "cama", "boba", "milk tea", "tea"],
   },
   {
-    category: "Dining & Night Market",
+    category: "Food",
     keywords: ["bento", "lunch", "lunchbox", "dinner", "breakfast", "night market", "ubereats", "foodpanda", "restaurant", "noodle", "hotpot", "cafeteria", "meal", "eat", "eats", "eating"],
   },
   {
@@ -191,6 +191,16 @@ function convertToTWD(amount, currencyCode) {
   const cfg = CURRENCY_RATES[currencyCode];
   if (!cfg || !cfg.ratePerTWD) return amount;
   return Math.round(amount / cfg.ratePerTWD);
+}
+
+function resolveItemCategory(item) {
+  if (item.mealType && item.category === "Dining & Night Market") {
+    return String(item.foodName || "").trim();
+  }
+  if (item.category === "Dining & Night Market") {
+    return String(item.foodName || item.label || "").trim();
+  }
+  return item.category || "";
 }
 
 function escapeHtml(str) {
@@ -498,8 +508,9 @@ function renderCalendarAndMonthlySummary() {
       monthTotal += daySum;
       activeDays += 1;
       for (const item of entries) {
-        if (item.category) {
-          categoryTotals[item.category] = (categoryTotals[item.category] || 0) + item.amount;
+        const cat = resolveItemCategory(item);
+        if (cat) {
+          categoryTotals[cat] = (categoryTotals[cat] || 0) + item.amount;
         }
       }
     }
@@ -573,18 +584,17 @@ function renderSelectedDayPanel() {
 
   listEl.innerHTML = entries
     .map((item, idx) => {
-      const isBareMeal =
-        Boolean(item.mealType || /^(Breakfast|Lunch|Dinner)$/i.test(item.label)) &&
-        !String(item.foodName || "").trim() &&
-        !String(item.label || "").includes(":");
-      const metaHtml =
-        isBareMeal || !item.category
-          ? ""
-          : `<span class="day-expense-meta">${escapeHtml(item.category)}</span>`;
+      const cat = resolveItemCategory(item);
+      const isMeal = Boolean(item.mealType || /^(Breakfast|Lunch|Dinner)(:|$)/i.test(item.label));
+      const title = item.mealType || item.label;
+      const subtitle = isMeal ? String(item.foodName || "").trim() : cat;
+      const metaHtml = subtitle
+        ? `<span class="day-expense-meta">${escapeHtml(subtitle)}</span>`
+        : "";
       return `
       <div class="day-expense-item">
         <div class="day-expense-info">
-          <span class="day-expense-title">${escapeHtml(item.label)}</span>
+          <span class="day-expense-title">${escapeHtml(title)}</span>
           ${metaHtml}
         </div>
         <div class="day-expense-right">
@@ -958,13 +968,14 @@ function buildMonthlyPrintReport() {
     const entries = calendarLog[key] || [];
     for (const item of entries) {
       monthTrackedTotal += item.amount;
-      if (item.category) {
-        categoryTotals[item.category] = (categoryTotals[item.category] || 0) + item.amount;
+      const cat = resolveItemCategory(item);
+      if (cat) {
+        categoryTotals[cat] = (categoryTotals[cat] || 0) + item.amount;
       }
       dailyRows.push({
         date: key,
         label: item.label,
-        category: item.category || "",
+        category: cat,
         amount: item.amount,
       });
     }
@@ -1324,9 +1335,9 @@ document.addEventListener("DOMContentLoaded", () => {
       .map((m) => ({
         mealType: m.mealType,
         foodName: m.foodName,
-        label: m.foodName ? `${m.mealType}: ${m.foodName}` : m.mealType,
+        label: m.mealType,
         amount: m.amount,
-        category: m.foodName ? "Dining & Night Market" : "",
+        category: m.foodName || "",
       }));
 
     const combined = [...mealEntries, ...existing];
