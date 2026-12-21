@@ -795,106 +795,6 @@ function renderParsedExpensesTable(expenses) {
 }
 
 // ==========================================
-// Optional Gemini API Integration
-// ==========================================
-function getGeminiKey() {
-  return sessionStorage.getItem("taiwan_money_gemini_key") || "";
-}
-
-function updateModeUI() {
-  const hasKey = Boolean(getGeminiKey());
-  const badge = document.getElementById("aiModeBadge");
-  const modeText = document.getElementById("aiModeText");
-  const advisorBadge = document.getElementById("advisorSourceBadge");
-
-  if (hasKey) {
-    badge.className = "mode-badge mode-gemini";
-    modeText.textContent = "Gemini Live AI";
-    advisorBadge.textContent = "Gemini Live AI";
-  } else {
-    badge.className = "mode-badge mode-local";
-    modeText.textContent = "Smart Local AI";
-    advisorBadge.textContent = "Smart Local AI";
-  }
-}
-
-let geminiAbortController = null;
-let geminiRequestId = 0;
-const GEMINI_TIMEOUT_MS = 15000;
-
-async function callGeminiAPI(promptText) {
-  const apiKey = getGeminiKey();
-  if (!apiKey) return null;
-
-  // A newer call cancels the in-flight one so responses can't race.
-  if (geminiAbortController) geminiAbortController.abort();
-  const controller = new AbortController();
-  geminiAbortController = controller;
-  const timeoutId = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
-
-  try {
-    const res = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
-      {
-        method: "POST",
-        // Key goes in a header, never in the URL (URLs end up in logs).
-        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: promptText }] }],
-          generationConfig: { temperature: 0.5, maxOutputTokens: 350 },
-        }),
-        signal: controller.signal,
-      }
-    );
-
-    if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
-    const data = await res.json();
-    return data?.candidates?.[0]?.content?.parts?.[0]?.text || null;
-  } finally {
-    clearTimeout(timeoutId);
-    if (geminiAbortController === controller) geminiAbortController = null;
-  }
-}
-
-async function enhanceWithGeminiIfEnabled(analysis) {
-  if (!getGeminiKey()) return;
-
-  const requestId = ++geminiRequestId;
-  const summaryBox = document.getElementById("aiSummaryBox");
-  const prevText = summaryBox.textContent;
-  summaryBox.textContent = "Asking Gemini AI for personalized Taiwan advice...";
-
-  const prompt = `You are a practical financial advisor for foreigners living in Taiwan.
-User profile: ${analysis.formData.status} in ${analysis.formData.city}, income NT$${analysis.formData.income}/month, fixed costs NT$${analysis.fixedTotal}, savings goal NT$${analysis.formData.savingsGoal} (${analysis.formData.homeCurrency}), safe daily spend NT$${Math.round(analysis.safeDailySpend)}/day.
-Recent expenses: ${analysis.formData.expenseText}
-Give a concise 2-sentence assessment followed by 3 short bullet points with Taiwan-specific tips. Plain text only.`;
-
-  try {
-    const reply = await callGeminiAPI(prompt);
-    if (requestId !== geminiRequestId) return; // superseded by a newer request
-    if (reply) {
-      const lines = reply
-        .split("\n")
-        .map((l) => l.replace(/^[-*•]\s*/, "").trim())
-        .filter(Boolean);
-      summaryBox.textContent = lines[0] || prevText;
-      if (lines.length > 1) {
-        document.getElementById("taiwanTipsList").innerHTML = lines
-          .slice(1, 5)
-          .map((t) => `<li>${escapeHtml(t)}</li>`)
-          .join("");
-      }
-    } else {
-      summaryBox.textContent = prevText;
-    }
-  } catch {
-    // Seamless fallback to Smart Local AI so live demo never breaks
-    if (requestId !== geminiRequestId) return;
-    summaryBox.textContent = prevText;
-  }
-}
-
-// ==========================================
 // Monthly Print Report
 // ==========================================
 function buildMonthlyPrintReport() {
@@ -1156,22 +1056,20 @@ function applyPreset(key) {
   document.getElementById("savingsGoal").value = p.savingsGoal;
   document.getElementById("savingsCurrency").value = "TWD";
   document.getElementById("expenseText").value = p.expenseText;
-  runAnalysis({ enhance: true });
+  runAnalysis();
 }
 
-// Recomputes the dashboard without touching the Gemini API (used while typing).
+// Recomputes the dashboard as the user types.
 const autoRunAnalysis = debounce(() => runAnalysis(), 400);
 
-async function runAnalysis({ enhance = false } = {}) {
+function runAnalysis() {
   const analysis = computeBudgetAnalysis(readFormData());
   renderAnalysis(analysis);
-  if (enhance) await enhanceWithGeminiIfEnabled(analysis);
 }
 
 document.addEventListener("DOMContentLoaded", () => {
   renderFixedCosts();
-  updateModeUI();
-  runAnalysis({ enhance: true });
+  runAnalysis();
 
   document.getElementById("addFixedCostBtn").addEventListener("click", () => {
     fixedCosts.push({ name: "", amount: 0 });
@@ -1182,7 +1080,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.getElementById("plannerForm").addEventListener("submit", (e) => {
     e.preventDefault();
-    runAnalysis({ enhance: true });
+    runAnalysis();
   });
 
   // Live recompute: KPIs / chart / summary update as the user types,
@@ -1305,74 +1203,5 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("printMonthPdfBtn").addEventListener("click", () => {
     buildMonthlyPrintReport();
     window.print();
-  });
-
-  // Modal controls
-  const modal = document.getElementById("apiModal");
-  const keyInput = document.getElementById("geminiKeyInput");
-  let modalReturnFocus = null;
-
-  const openModal = () => {
-    modalReturnFocus = document.activeElement;
-    keyInput.value = getGeminiKey();
-    modal.classList.remove("hidden");
-    keyInput.focus();
-    keyInput.select();
-  };
-
-  const closeModal = () => {
-    if (modal.classList.contains("hidden")) return;
-    modal.classList.add("hidden");
-    if (modalReturnFocus && typeof modalReturnFocus.focus === "function") {
-      modalReturnFocus.focus();
-    }
-  };
-
-  document.getElementById("openApiModalBtn").addEventListener("click", openModal);
-  document.getElementById("closeModalBtn").addEventListener("click", closeModal);
-  document.getElementById("closeModalBackdrop").addEventListener("click", closeModal);
-
-  document.addEventListener("keydown", (e) => {
-    if (modal.classList.contains("hidden")) return;
-    if (e.key === "Escape") {
-      closeModal();
-      return;
-    }
-    if (e.key === "Tab") {
-      // Simple focus trap: keep Tab cycling inside the dialog
-      const focusable = [...modal.querySelectorAll("button, input, select, textarea, a[href]")].filter(
-        (el) => !el.disabled && el.offsetParent !== null
-      );
-      if (!focusable.length) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    }
-  });
-
-  document.getElementById("saveApiBtn").addEventListener("click", () => {
-    const val = document.getElementById("geminiKeyInput").value.trim();
-    if (val) {
-      sessionStorage.setItem("taiwan_money_gemini_key", val);
-    } else {
-      sessionStorage.removeItem("taiwan_money_gemini_key");
-    }
-    updateModeUI();
-    closeModal();
-    runAnalysis({ enhance: true });
-  });
-
-  document.getElementById("clearApiBtn").addEventListener("click", () => {
-    sessionStorage.removeItem("taiwan_money_gemini_key");
-    document.getElementById("geminiKeyInput").value = "";
-    updateModeUI();
-    closeModal();
-    runAnalysis({ enhance: true });
   });
 });

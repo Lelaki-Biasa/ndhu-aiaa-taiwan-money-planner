@@ -38,9 +38,6 @@
           <span class="dot"></span>
           <span id="aiModeText">Smart Local AI</span>
         </span>
-        <button id="openApiModalBtn" class="btn btn-secondary btn-sm" type="button">
-          Connect Gemini API (Optional)
-        </button>
       </div>
     </div>
   </header>
@@ -346,30 +343,6 @@
       Exchange rates are approximate estimates for planning purposes.
     </p>
   </footer>
-
-  <!-- Optional Gemini API Modal -->
-  <div id="apiModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="apiModalTitle">
-    <div class="modal-backdrop" id="closeModalBackdrop"></div>
-    <div class="modal-card">
-      <div class="card-header">
-        <h2 id="apiModalTitle">Connect Gemini API (Optional)</h2>
-        <button type="button" id="closeModalBtn" class="btn-icon" aria-label="Close">&times;</button>
-      </div>
-      <p class="modal-desc">
-        The app already works 100% offline with <strong>Smart Local AI</strong>.
-        If you want live generative AI advice during your demo, paste a Gemini API key below.
-        It is stored <strong>only in your browser's sessionStorage</strong> and never saved to code.
-      </p>
-      <div class="form-group">
-        <label for="geminiKeyInput">Gemini API Key</label>
-        <input type="password" id="geminiKeyInput" placeholder="AIza..." autocomplete="off" />
-      </div>
-      <div class="modal-actions">
-        <button type="button" id="clearApiBtn" class="btn btn-secondary">Use Local AI Only</button>
-        <button type="button" id="saveApiBtn" class="btn btn-primary">Save &amp; Enable Gemini</button>
-      </div>
-    </div>
-  </div>
 
   <!-- Print-Only Monthly PDF Report -->
   <section id="printReport" class="print-report" aria-hidden="true"></section>

@@ -111,11 +111,6 @@ body {
   color: var(--primary);
 }
 
-.mode-gemini {
-  background: #e0f2fe;
-  color: #0369a1;
-}
-
 .mode-badge .dot {
   width: 8px;
   height: 8px;
@@ -572,46 +567,6 @@ th {
   color: var(--text-muted);
 }
 
-/* Modal */
-.modal {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-}
-
-.modal-backdrop {
-  position: absolute;
-  inset: 0;
-  background: rgba(15, 23, 42, 0.5);
-}
-
-.modal-card {
-  position: relative;
-  width: 100%;
-  max-width: 460px;
-  background: var(--surface);
-  border-radius: var(--radius);
-  padding: 22px;
-  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
-  z-index: 1;
-}
-
-.modal-desc {
-  font-size: 0.88rem;
-  color: var(--text-muted);
-  margin-top: 0;
-}
-
-.modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 16px;
-}
-
 /* Calendar & Monthly Summary */
 .calendar-nav {
   display: flex;
@@ -947,8 +902,7 @@ th {
 
   .topbar,
   .main-grid,
-  .footer,
-  .modal {
+  .footer {
     display: none !important;
   }
 
