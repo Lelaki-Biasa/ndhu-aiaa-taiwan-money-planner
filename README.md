@@ -14,14 +14,14 @@ Built as the **NDHU AIAA Final Project**.
 - **Daily expense calendar** - per-day meal logging (breakfast/lunch/dinner), monthly totals, category progress bars.
 - **One-click monthly PDF report** — `Print / Save PDF` builds a clean itemized report (`@media print`).
 - **Dual AI mode**
-  - *Smart Local AI* (default): rule-based advisor + Q&A engine, runs 100 % offline, 0 API tokens.
+  - *Smart Local AI* (default): rule-based advisor, runs 100 % offline, 0 API tokens.
   - *Gemini Live AI* (optional): paste a Gemini API key (stored only in `sessionStorage`) for generative advice, with automatic fallback to the local AI on any error or timeout.
 
 ## Files
 
 | File | Purpose |
 | --- | --- |
-| `index.html` | UI layout: profile form, dashboard KPIs, donut chart, calendar, AI advisor, Q&A, API modal, print report |
+| `index.html` | UI layout: profile form, dashboard KPIs, donut chart, calendar, AI advisor, API modal, print report |
 | `styles.css` | Responsive grid, components, `@media print` report styles, accessibility helpers |
 | `app.js` | Currency rates, city benchmarks, expense parser, local AI engine, calendar state, PDF report, Gemini integration |
 | `favicon.svg` | Tab icon |

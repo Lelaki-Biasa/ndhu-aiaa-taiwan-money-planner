@@ -129,4 +129,19 @@ Verification: node --check OK; parser tests ALL PASS (expectation updated
 0 duplicate ids); browser QA 0 console errors (parser, Quick-Log Add, meal
 titles, month nav, print report, modal Escape/focus, income currency);
 Lighthouse 100/100/100 with zero failures and spending data loaded.
+
+7. FEATURE REMOVAL (2026-12-21, requested by project owner)
+------------------------------------------------------------
+Section 6 "Ask Your Taiwan Money AI" (interactive Q&A) removed entirely:
+- index.html: the whole Q&A card (suggestion chips, #qaForm, #qaInput,
+  #qaAnswer) deleted; sections are now 1-5.
+- app.js: answerLocally(), handleQA(), qaRequestId and their event
+  listeners removed. latestAnalysis is KEPT (used by the print report and
+  monthly summary currency conversion).
+- styles.css: .qa-suggestions / .qa-form / .qa-answer rules and the
+  mobile .qa-form media-query rule removed. .hidden kept (used by modal
+  and income hint).
+- Docs updated (README, AI_HANDOFF).
+- Verified: node --check OK, parser tests ALL PASS, id cross-check
+  (64 refs, 0 missing), Lighthouse 100/100/100, 0 console errors.
 ================================================================================

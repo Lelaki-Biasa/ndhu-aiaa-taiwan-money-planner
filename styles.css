@@ -558,27 +558,7 @@ th {
   font-size: 0.9rem;
 }
 
-/* Q&A */
-.qa-suggestions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 12px;
-}
-
-.qa-form {
-  display: flex;
-  gap: 10px;
-}
-
-.qa-answer {
-  margin-top: 14px;
-  padding: 14px 16px;
-  border-radius: 10px;
-  background: #f0f9ff;
-  border: 1px solid #bae6fd;
-  font-size: 0.92rem;
-}
+/* Q&A removed (section 6 "Ask Your Taiwan Money AI" deleted) */
 
 .hidden {
   display: none !important;
@@ -935,9 +915,6 @@ th {
   .breakdown-layout,
   .form-row {
     grid-template-columns: 1fr;
-  }
-  .qa-form {
-    flex-direction: column;
   }
 }
 

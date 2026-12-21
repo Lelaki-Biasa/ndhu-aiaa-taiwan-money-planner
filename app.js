@@ -736,6 +736,11 @@ function renderParsedExpensesTable(expenses) {
   const rows = expenses
     .map((item, idx) => {
       const alreadyAdded = addedQuickLog.has(quickLogSignature(selectedDateKey, item));
+      // WCAG 2.5.3: the visible button text ("Add" / "Added ✓") must be
+      // contained verbatim in the accessible name.
+      const addAria = alreadyAdded
+        ? `Added ✓ — ${escapeHtml(item.label)} already saved to ${selectedDateKey}`
+        : `Add ${escapeHtml(item.label)} to ${selectedDateKey}`;
       return `
       <tr>
         <td>${escapeHtml(item.label)}</td>
@@ -747,7 +752,7 @@ function renderParsedExpensesTable(expenses) {
             class="btn-chip"
             data-add-idx="${idx}"
             ${alreadyAdded ? "disabled" : ""}
-            aria-label="${alreadyAdded ? "Already saved to" : "Save"} ${selectedDateKey}: ${escapeHtml(item.label)}"
+            aria-label="${addAria}"
           >${alreadyAdded ? "Added ✓" : "Add"}</button>
         </td>
       </tr>
@@ -890,73 +895,8 @@ Give a concise 2-sentence assessment followed by 3 short bullet points with Taiw
 }
 
 // ==========================================
-// Interactive Q&A Engine
+// Monthly Print Report
 // ==========================================
-function answerLocally(question, analysis) {
-  const q = question.toLowerCase();
-  const { formData, remainingAfterFixedAndGoal, safeDailySpend, benchmark } = analysis;
-
-  // Check if user asks about affordability of a specific NT$ amount
-  const numMatch = q.match(/(\d[\d,]*)/);
-  if (numMatch && (q.includes("afford") || q.includes("trip") || q.includes("buy") || q.includes("cost"))) {
-    const cost = parseInt(numMatch[1].replace(/,/g, ""), 10);
-    const flexLeft = Math.max(0, remainingAfterFixedAndGoal - analysis.loggedTotal);
-    const daysWorth = safeDailySpend > 0 ? (cost / safeDailySpend).toFixed(1) : "∞";
-    if (cost <= flexLeft * 0.4) {
-      return `Yes! ${formatTWD(cost)} fits comfortably in your remaining monthly buffer (${formatTWD(flexLeft)}). It equals about ${daysWorth} days of your daily spending budget.`;
-    }
-    return `${formatTWD(cost)} is ${daysWorth} days of your safe daily spend (${formatTWD(safeDailySpend)}/day). You can afford it if you pause non-essential spending for a few days or trim your ${formatTWD(formData.savingsGoal)} savings goal slightly this month.`;
-  }
-
-  if (q.includes("rent")) {
-    const pct = formData.income > 0 ? Math.round((formData.rent / formData.income) * 100) : 0;
-    const diff = formData.rent - benchmark.rent;
-    const status = diff <= 0 ? `${formatTWD(Math.abs(diff))} below` : `${formatTWD(diff)} above`;
-    return `Your rent (${formatTWD(formData.rent)}) is ${pct}% of your income and ${status} the typical ${formData.city} ${formData.status} average (${formatTWD(benchmark.rent)}).`;
-  }
-
-  if (q.includes("save") || q.includes("more")) {
-    const asked = question.match(/(\d[\d,]*)/);
-    const target = asked ? parseInt(asked[1].replace(/,/g, ""), 10) : 0;
-    if (target > 0) {
-      const perDay = Math.max(1, Math.round(target / 30));
-      return `To save ${formatTWD(target)} more per month in ${formData.city}: (1) Skip one delivery order or cafe drink most days (≈${formatTWD(perDay)}/day), (2) Swap two restaurant meals a week for PX Mart groceries or campus cafeteria prices, and (3) Use TPASS/EasyCard commuter passes if you ride transit daily.`;
-    }
-    return `To save more per month in ${formData.city}: (1) Cut delivery/cafe drinks by ~NT$70/day (saves ~NT$2,100), (2) Use PX Mart evening discounts or student cafeterias, and (3) Use TPASS/EasyCard commuter passes if you ride transit daily.`;
-  }
-
-  return `Based on your ${formData.city} budget: your income is ${formatTWD(formData.income)}, fixed bills are ${formatTWD(analysis.fixedTotal)}, and your safe daily spend is ${formatTWD(safeDailySpend)}/day (${formatHomeCurrency(safeDailySpend, formData.homeCurrency)}). Try asking about a specific purchase (e.g., "Can I afford NT$2500?") or your rent!`;
-}
-
-let qaRequestId = 0;
-
-async function handleQA(question) {
-  if (!latestAnalysis) return;
-  const requestId = ++qaRequestId;
-  const answerEl = document.getElementById("qaAnswer");
-  answerEl.classList.remove("hidden");
-  answerEl.textContent = "Thinking...";
-
-  if (getGeminiKey()) {
-    try {
-      const prompt = `Context: User is a ${latestAnalysis.formData.status} in ${latestAnalysis.formData.city}, Taiwan. Income NT$${latestAnalysis.formData.income}, fixed NT$${latestAnalysis.fixedTotal}, savings goal NT$${latestAnalysis.formData.savingsGoal}, safe daily spend NT$${Math.round(latestAnalysis.safeDailySpend)}.
-Question: "${question}"
-Give a helpful, concise 2-3 sentence answer in plain text.`;
-      const reply = await callGeminiAPI(prompt);
-      if (requestId !== qaRequestId) return; // a newer question owns the answer box
-      if (reply) {
-        answerEl.textContent = reply;
-        return;
-      }
-    } catch {
-      if (requestId !== qaRequestId) return;
-      // Fallback to local Q&A
-    }
-  }
-
-  answerEl.textContent = answerLocally(question, latestAnalysis);
-}
-
 function buildMonthlyPrintReport() {
   const monthName = MONTH_NAMES[calendarMonth];
   const daysInMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
@@ -1256,19 +1196,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.querySelectorAll("[data-preset]").forEach((btn) => {
     btn.addEventListener("click", () => applyPreset(btn.dataset.preset));
-  });
-
-  document.getElementById("qaForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const input = document.getElementById("qaInput");
-    if (input.value.trim()) handleQA(input.value.trim());
-  });
-
-  document.querySelectorAll(".qa-chip").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.getElementById("qaInput").value = btn.dataset.q;
-      handleQA(btn.dataset.q);
-    });
   });
 
   // Calendar navigation (keeps the selected day-of-month when possible)

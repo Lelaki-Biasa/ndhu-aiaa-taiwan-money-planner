@@ -15,7 +15,7 @@ for international students and foreigners living in Taiwan.
 --------------------------
 - index.html : Main UI layout, profile form, customizable fixed costs, dashboard
                KPIs, donut chart container, daily expense calendar, AI advisor,
-               Q&A form, Gemini API modal, hidden #printReport container.
+               Gemini API modal, hidden #printReport container.
                Also holds meta description / Open Graph tags for the GitHub
                Pages demo link.
 - styles.css : Responsive grid styling, card/KPI styles, calendar grid, meal
@@ -23,7 +23,7 @@ for international students and foreigners living in Taiwan.
                prefers-reduced-motion) and @media print rules for the monthly
                PDF report (@page margins, no row splitting across pages).
 - app.js     : All application logic (currency rates, city benchmarks, expense
-               parser, local AI advisor, Q&A engine, calendar state, PDF report
+               parser, local AI advisor, calendar state, PDF report
                generator, and optional Gemini API integration).
 - favicon.svg: Tab icon (inline SVG, no image assets required).
 - README.md  : Project overview, features, run/verify/deploy instructions.
