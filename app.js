@@ -498,7 +498,9 @@ function renderCalendarAndMonthlySummary() {
       monthTotal += daySum;
       activeDays += 1;
       for (const item of entries) {
-        categoryTotals[item.category] = (categoryTotals[item.category] || 0) + item.amount;
+        if (item.category) {
+          categoryTotals[item.category] = (categoryTotals[item.category] || 0) + item.amount;
+        }
       }
     }
 
@@ -622,13 +624,6 @@ function renderMonthlySummaryStats(monthTotal, activeDays, categoryTotals) {
     remainingFlex >= 0 ? "Within monthly flex budget" : "Over monthly flex budget";
 
   const sortedCats = Object.entries(categoryTotals).sort((a, b) => b[1] - a[1]);
-  if (sortedCats.length) {
-    document.getElementById("monthTopCategory").textContent = sortedCats[0][0];
-    document.getElementById("monthTopCategoryAmt").textContent = formatTWD(sortedCats[0][1]);
-  } else {
-    document.getElementById("monthTopCategory").textContent = "—";
-    document.getElementById("monthTopCategoryAmt").textContent = "NT$ 0";
-  }
 
   const avgDay = activeDays > 0 ? monthTotal / activeDays : 0;
   document.getElementById("monthAvgDay").textContent = formatTWD(avgDay);
@@ -963,11 +958,13 @@ function buildMonthlyPrintReport() {
     const entries = calendarLog[key] || [];
     for (const item of entries) {
       monthTrackedTotal += item.amount;
-      categoryTotals[item.category] = (categoryTotals[item.category] || 0) + item.amount;
+      if (item.category) {
+        categoryTotals[item.category] = (categoryTotals[item.category] || 0) + item.amount;
+      }
       dailyRows.push({
         date: key,
         label: item.label,
-        category: item.category,
+        category: item.category || "",
         amount: item.amount,
       });
     }
@@ -1329,7 +1326,7 @@ document.addEventListener("DOMContentLoaded", () => {
         foodName: m.foodName,
         label: m.foodName ? `${m.mealType}: ${m.foodName}` : m.mealType,
         amount: m.amount,
-        category: "Dining & Night Market",
+        category: m.foodName ? "Dining & Night Market" : "",
       }));
 
     const combined = [...mealEntries, ...existing];
