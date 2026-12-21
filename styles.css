@@ -718,25 +718,26 @@ th {
 .meals-rows {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 10px;
 }
 
 .meal-row {
   display: grid;
-  grid-template-columns: 74px 1fr 78px;
-  gap: 6px;
+  grid-template-columns: 1fr 84px;
+  gap: 4px 8px;
   align-items: center;
 }
 
 .meal-row label {
+  grid-column: 1 / -1;
   font-size: 0.78rem;
   font-weight: 700;
   color: var(--text-muted);
 }
 
 .meal-row input {
-  padding: 6px 8px;
-  font-size: 0.82rem;
+  padding: 7px 10px;
+  font-size: 0.84rem;
 }
 
 .day-add-form {
