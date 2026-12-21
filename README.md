@@ -13,17 +13,15 @@ Built as the **NDHU AIAA Final Project**.
 - **Natural-language expense logger** — type `7-11 coffee 55, bento 120, rent 15,000` and it is parsed, categorized and totalled.
 - **Daily expense calendar** - per-day meal logging (breakfast/lunch/dinner), monthly totals, category progress bars.
 - **One-click monthly PDF report** — `Print / Save PDF` builds a clean itemized report (`@media print`).
-- **Dual AI mode**
-  - *Smart Local AI* (default): rule-based advisor, runs 100 % offline, 0 API tokens.
-  - *Gemini Live AI* (optional): paste a Gemini API key (stored only in `sessionStorage`) for generative advice, with automatic fallback to the local AI on any error or timeout.
+- **Smart Local AI advisor** — rule-based budget diagnosis and Taiwan tips that run 100 % offline, 0 API tokens.
 
 ## Files
 
 | File | Purpose |
 | --- | --- |
-| `index.html` | UI layout: profile form, dashboard KPIs, donut chart, calendar, AI advisor, API modal, print report |
+| `index.html` | UI layout: profile form, dashboard KPIs, donut chart, calendar, AI advisor, print report |
 | `styles.css` | Responsive grid, components, `@media print` report styles, accessibility helpers |
-| `app.js` | Currency rates, city benchmarks, expense parser, local AI engine, calendar state, PDF report, Gemini integration |
+| `app.js` | Currency rates, city benchmarks, expense parser, local AI engine, calendar state, PDF report |
 | `favicon.svg` | Tab icon |
 
 ## Run locally

@@ -144,4 +144,24 @@ Section 6 "Ask Your Taiwan Money AI" (interactive Q&A) removed entirely:
 - Docs updated (README, AI_HANDOFF).
 - Verified: node --check OK, parser tests ALL PASS, id cross-check
   (64 refs, 0 missing), Lighthouse 100/100/100, 0 console errors.
+
+8. GEMINI API REMOVED (2026-12-21, requested by project owner)
+---------------------------------------------------------------
+Commit 2a88b0f removed the optional Gemini integration; the app is now
+Smart Local AI only:
+- app.js: getGeminiKey(), callGeminiAPI(), enhanceWithGeminiIfEnabled(),
+  the modal open/close handlers, mode-badge switching and the 15 s
+  timeout/abort logic deleted (~180 lines). Advice comes solely from
+  computeBudgetAnalysis() and still refreshes as you type (400 ms debounce).
+- index.html: the "Connect Gemini API (Optional)" header button and the
+  #apiModal dialog removed.
+- styles.css: .mode-gemin/i, modal and key-input styles removed.
+- Presentation deck updated to match (slides 3, 4, 7, 8, 9, 10, 11):
+  slide 8 reworked to a single "Feature 4 · Local AI" card, stale
+  Gemini bullets removed, screenshots retaken without the header button,
+  slide 9 spacing tightened so the last bullet clears the footer.
+- Docs updated (README, AI_HANDOFF section F).
+- Verified: node --check OK, parser tests ALL PASS, id cross-check
+  (54 refs, 0 missing), browser QA 0 console errors (parser, Quick-Log,
+  meals, month nav, print report), Lighthouse 100/100/100 zero failures.
 ================================================================================
