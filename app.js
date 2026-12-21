@@ -570,20 +570,28 @@ function renderSelectedDayPanel() {
   }
 
   listEl.innerHTML = entries
-    .map(
-      (item, idx) => `
+    .map((item, idx) => {
+      const isBareMeal =
+        Boolean(item.mealType || /^(Breakfast|Lunch|Dinner)$/i.test(item.label)) &&
+        !String(item.foodName || "").trim() &&
+        !String(item.label || "").includes(":");
+      const metaHtml =
+        isBareMeal || !item.category
+          ? ""
+          : `<span class="day-expense-meta">${escapeHtml(item.category)}</span>`;
+      return `
       <div class="day-expense-item">
         <div class="day-expense-info">
           <span class="day-expense-title">${escapeHtml(item.label)}</span>
-          <span class="day-expense-meta">${escapeHtml(item.category)}</span>
+          ${metaHtml}
         </div>
         <div class="day-expense-right">
           <strong>${formatTWD(item.amount)}</strong>
           <button type="button" class="btn-del" data-del-idx="${idx}" aria-label="Delete item">&times;</button>
         </div>
       </div>
-    `
-    )
+    `;
+    })
     .join("");
 
   listEl.querySelectorAll("[data-del-idx]").forEach((btn) => {
