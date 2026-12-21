@@ -521,16 +521,20 @@ function renderCalendarAndMonthlySummary() {
     if (isToday) classes.push("cal-today");
     if (isSelected) classes.push("cal-selected");
 
-    const ariaLabel = `${MONTH_NAMES[calendarMonth]} ${day}, ${calendarYear}${
-      daySum > 0 ? `, ${formatTWD(daySum)} spent` : ", no spending logged"
-    }${isToday ? ", today" : ""}`;
+    // WCAG 2.5.3 (axe label-content-name-mismatch): the cell's visible text
+    // ("21 NT$215") must appear verbatim inside the accessible name, so the
+    // label repeats that exact sequence after the full date.
+    const amtText = daySum > 0 ? `NT$${daySum.toLocaleString("en-US")}` : "";
+    const ariaLabel = `${MONTH_NAMES[calendarMonth]} ${day}, ${calendarYear}: ${day}${
+      amtText ? ` ${amtText}` : ""
+    }${daySum > 0 ? " spent" : ", no spending logged"}${isToday ? ", today" : ""}`;
 
     html += `
       <button type="button" class="${classes.join(" ")}" data-date="${key}"
         aria-label="${ariaLabel}" aria-pressed="${isSelected}"
         ${isToday ? 'aria-current="date"' : ""}>
         <span class="cal-num">${day}</span>
-        ${daySum > 0 ? `<span class="cal-amt">NT$${daySum.toLocaleString("en-US")}</span>` : ""}
+        ${daySum > 0 ? `<span class="cal-amt">${amtText}</span>` : ""}
       </button>
     `;
   }

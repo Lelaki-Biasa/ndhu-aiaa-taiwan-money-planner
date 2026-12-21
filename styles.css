@@ -741,7 +741,9 @@ th {
 .cal-amt {
   font-size: 0.68rem;
   font-weight: 700;
-  color: var(--primary);
+  /* darker than --primary: on a selected day the chip sits on #b9eee4,
+     where #0f766e only reaches 4.27:1 (Lighthouse needs 4.5:1) */
+  color: #115e59;
   background: rgba(15, 118, 110, 0.1);
   padding: 2px 5px;
   border-radius: 6px;

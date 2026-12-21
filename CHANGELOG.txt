@@ -3,8 +3,10 @@ CHANGELOG & PENDING GIT TASK — for AI assistants (e.g. Gemini)
 Project: Taiwan AI Money Planner (NDHU AIAA Final Project)
 Date: 2026-12-21
 Status: all changes COMMITTED and PUSHED to main (GitHub Pages is live)
-Last check: 2026-12-21 — Lighthouse Accessibility 100 / Best Practices 100 /
-            SEO 100, 0 console errors, parser tests ALL PASS.
+Last check: 2026-12-21 (full re-review) — Lighthouse Accessibility 100 /
+            Best Practices 100 / SEO 100 (with spending data loaded, so the
+            calendar amount chips are audited too), 0 console errors,
+            parser tests ALL PASS, all 67 JS->HTML id references valid.
 ================================================================================
 
 1. WHAT CHANGED (all files in the project root)
@@ -100,4 +102,31 @@ AI_HANDOFF.txt, README.md, favicon.svg, Taiwan_AI_Money_Planner_Presentation.ppt
   Lighthouse accessibility failure; score is now 100).
 - .gitignore added (ignores Office lock files ~$*, Thumbs.db, .DS_Store) so the
   PowerPoint lock file never gets committed.
+
+6. FULL RE-REVIEW (2026-12-21, second pass)
+-------------------------------------------
+External commits reviewed (all OK, no regressions):
+- 3ef81e0 Hide category subtitle for bare daily meal entries
+- 92051ac Remove Top Category card and omit meal category when description is empty
+- 667a45e Remove Dining & Night Market category and keep meal titles concise
+  (category renamed to "Food"; meals store foodName as category; day panel
+  shows meal type as title + food name as subtitle; resolveItemCategory()
+  maps legacy "Dining & Night Market" entries. No stale references remain.)
+
+Two latent accessibility bugs found and fixed (they only appear once a day
+cell has spending, which is why earlier audits missed them):
+- styles.css: .cal-amt color #0f766e -> #115e59 (the amount chip on a
+  selected day sat on #b9eee4 = 4.27:1, needed 4.5:1).
+- app.js: calendar day aria-label now embeds the exact visible text
+  ("21 NT$215") so it satisfies WCAG 2.5.3 label-in-name; previously the
+  visible sequence was split across the label.
+
+Docs updated to match: AI_HANDOFF.txt (meal category + monthly summary
+sections), README.md (removed "top category"), CHANGELOG.txt.
+
+Verification: node --check OK; parser tests ALL PASS (expectation updated
+"Dining & Night Market" -> "Food"); id cross-check (67 refs, 0 missing,
+0 duplicate ids); browser QA 0 console errors (parser, Quick-Log Add, meal
+titles, month nav, print report, modal Escape/focus, income currency);
+Lighthouse 100/100/100 with zero failures and spending data loaded.
 ================================================================================

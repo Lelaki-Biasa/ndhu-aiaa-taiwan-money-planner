@@ -72,7 +72,10 @@ D. Daily Expense Calendar & Monthly Summary
         - Breakfast (#mealBreakfastName, #mealBreakfast)
         - Lunch (#mealLunchName, #mealLunch)
         - Dinner (#mealDinnerName, #mealDinner)
-        Saves entries with mealType + foodName + amount (category: "Dining & Night Market").
+        Saves entries with mealType + foodName + amount (category: foodName,
+         or "" for a bare meal with no description). In the day panel meals show
+         the meal type as the title with the food name as the subtitle;
+         legacy "Dining & Night Market" entries are mapped by resolveItemCategory().
         Unsaved meal edits are kept in an in-memory draft, so re-rendering the
         panel (adding an expense, deleting an item) never wipes what you typed;
         switching to another date discards the draft for the previous date.
@@ -80,7 +83,7 @@ D. Daily Expense Calendar & Monthly Summary
         - Item name (#dayExpenseName) + NTD amount (#dayExpenseAmount).
         Uses classifyExpenseCategory() and appends to selectedDateKey.
    - Monthly Summary calculates: Month Total Spent, Remaining Flex Budget,
-     Top Category, Avg / Active Day, and category progress bars.
+     Avg / Active Day, and category progress bars (no Top Category card).
 
 E. Print / Save Monthly PDF Report
    - Clicking #printMonthPdfBtn runs buildMonthlyPrintReport() and window.print().
